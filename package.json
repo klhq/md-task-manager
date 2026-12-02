@@ -5,6 +5,9 @@
   "type": "module",
   "exports": {
     "./core/*": "./src/core/*.ts",
+    "./commands/*": "./src/commands/*.ts",
+    "./actions/*": "./src/actions/*.ts",
+    "./scenes/*": "./src/scenes/*.ts",
     "./clients/*": "./src/clients/*.ts",
     "./services/*": "./src/services/*.ts",
     "./views/*": "./src/views/*.ts",

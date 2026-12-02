@@ -26,6 +26,9 @@ describe('package exports', () => {
   it('exposes only the shared layers, not the app entry points', () => {
     const allowed = [
       './core/',
+      './commands/',
+      './actions/',
+      './scenes/',
       './clients/',
       './services/',
       './views/',
