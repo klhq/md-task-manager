@@ -3,8 +3,7 @@ import { Command } from '../core/config.js';
 import logger from '../core/logger.js';
 import { Priority, type Task } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
-import { queryTasks } from '../services/queryTasks.js';
-import { saveTasks } from '../services/saveTasks.js';
+import type { TaskService } from '../services/taskService.js';
 
 enum SortType {
   PRIORITY = 'priority',
@@ -50,7 +49,10 @@ export const generateSortKeyboard = () =>
     .row()
     .text('❌ Cancel', 'sort_cancel');
 
-export const registerSortAction = (composer: Composer<BotContext>) => {
+export const registerSortAction = (
+  composer: Composer<BotContext>,
+  { tasks }: { tasks: TaskService },
+) => {
   composer.callbackQuery(/^sort_(.+)$/, async (ctx) => {
     const action = ctx.match[1];
     const userId = ctx.from!.id;
@@ -63,7 +65,7 @@ export const registerSortAction = (composer: Composer<BotContext>) => {
     }
 
     try {
-      const { metadata, taskData } = await queryTasks();
+      const { metadata, taskData } = await tasks.query(userId);
 
       let sortedTasks: Task[];
       let sortLabel: string;
@@ -79,7 +81,7 @@ export const registerSortAction = (composer: Composer<BotContext>) => {
       }
 
       taskData.uncompleted = sortedTasks;
-      await saveTasks(taskData, metadata);
+      await tasks.save(userId, taskData, metadata);
 
       await ctx.editMessageText(
         `✅ Tasks sorted by ${sortLabel}. (${sortedTasks.length} tasks)`,

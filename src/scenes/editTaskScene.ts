@@ -4,8 +4,7 @@ import { Command, EDITABLE_FIELDS } from '../core/config.js';
 import logger from '../core/logger.js';
 import type { EditableField, Priority, Task } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
-import { queryTasks } from '../services/queryTasks.js';
-import { saveTasks } from '../services/saveTasks.js';
+import type { TaskService } from '../services/taskService.js';
 import {
   escapeMarkdownV2,
   findTaskIdxByName,
@@ -52,157 +51,161 @@ const generateEditKeyboard = (task: Task) => {
   return keyboard;
 };
 
-export const editSceneComposer = new Composer<BotContext>();
+export const createEditScene = ({ tasks }: { tasks: TaskService }) => {
+  const editSceneComposer = new Composer<BotContext>();
 
-export const enterEditScene = async (ctx: BotContext, taskIdx: number) => {
-  const { taskData } = await queryTasks();
-  const task = taskData.uncompleted[taskIdx];
+  const enterEditScene = async (ctx: BotContext, taskIdx: number) => {
+    const { taskData } = await tasks.query(ctx.from!.id);
+    const task = taskData.uncompleted[taskIdx];
 
-  if (!task) {
-    await ctx.reply('❌ Task not found.');
-    return;
-  }
-
-  ctx.session.editScene = { active: true, taskIdx };
-
-  await ctx.reply(
-    `Select a field to edit for *${escapeMarkdownV2(task.name)}*:`,
-    {
-      parse_mode: 'MarkdownV2',
-      reply_markup: generateEditKeyboard(task),
-    },
-  );
-};
-
-// Action handler: User clicked a field button
-editSceneComposer.callbackQuery(/^edit_(.+)$/, async (ctx) => {
-  const state = ctx.session.editScene;
-  if (!state?.active) return;
-
-  const action = ctx.match[1];
-  await ctx.answerCallbackQuery();
-
-  if (action === 'cancel') {
-    ctx.session.editScene = undefined;
-    await ctx.editMessageText('❌ Edit cancelled.');
-    return;
-  }
-
-  if (isValidField(action)) {
-    state.field = action;
-    await ctx.editMessageText(
-      `✏️ Please enter the new value for *${escapeMarkdownV2(action)}*:`,
-      { parse_mode: 'MarkdownV2' },
-    );
-  }
-});
-
-// Text handler: User typed the new value
-editSceneComposer.on('message:text', async (ctx, next) => {
-  const state = ctx.session.editScene;
-  if (!state?.active) {
-    return next();
-  }
-
-  if (!state.field) {
-    return ctx.reply('⚠️ Please select a field first.');
-  }
-
-  const fieldToUpdate = state.field;
-  const newValue = ctx.message.text;
-  const userId = ctx.from.id;
-
-  try {
-    const { metadata, taskData } = await queryTasks();
-
-    if (!metadata.timezone) {
-      await ctx.reply(
-        '❌ Timezone not set. Please set your timezone first using /settimezone command.',
-      );
-      ctx.session.editScene = undefined;
-      return;
-    }
-
-    const oldTask = taskData.uncompleted[state.taskIdx];
-    if (!oldTask) {
+    if (!task) {
       await ctx.reply('❌ Task not found.');
-      ctx.session.editScene = undefined;
       return;
     }
 
-    let updatedTask = validateAndGetUpdatedTask(
-      taskData.uncompleted,
-      oldTask,
-      fieldToUpdate,
-      newValue,
-    );
+    ctx.session.editScene = { active: true, taskIdx };
 
-    if (!updatedTask) {
-      await ctx.reply(
-        `⚠️ The new value is the same as the current one for *${escapeMarkdownV2(
-          fieldToUpdate,
-        )}*\\. No changes made\\.`,
+    await ctx.reply(
+      `Select a field to edit for *${escapeMarkdownV2(task.name)}*:`,
+      {
+        parse_mode: 'MarkdownV2',
+        reply_markup: generateEditKeyboard(task),
+      },
+    );
+  };
+
+  // Action handler: User clicked a field button
+  editSceneComposer.callbackQuery(/^edit_(.+)$/, async (ctx) => {
+    const state = ctx.session.editScene;
+    if (!state?.active) return;
+
+    const action = ctx.match[1];
+    await ctx.answerCallbackQuery();
+
+    if (action === 'cancel') {
+      ctx.session.editScene = undefined;
+      await ctx.editMessageText('❌ Edit cancelled.');
+      return;
+    }
+
+    if (isValidField(action)) {
+      state.field = action;
+      await ctx.editMessageText(
+        `✏️ Please enter the new value for *${escapeMarkdownV2(action)}*:`,
         { parse_mode: 'MarkdownV2' },
       );
-      ctx.session.editScene = undefined;
-      return;
+    }
+  });
+
+  // Text handler: User typed the new value
+  editSceneComposer.on('message:text', async (ctx, next) => {
+    const state = ctx.session.editScene;
+    if (!state?.active) {
+      return next();
     }
 
-    if (fieldToUpdate === 'name') {
-      const generatedTask = await generateAiTask(
+    if (!state.field) {
+      return ctx.reply('⚠️ Please select a field first.');
+    }
+
+    const fieldToUpdate = state.field;
+    const newValue = ctx.message.text;
+    const userId = ctx.from.id;
+
+    try {
+      const { metadata, taskData } = await tasks.query(userId);
+
+      if (!metadata.timezone) {
+        await ctx.reply(
+          '❌ Timezone not set. Please set your timezone first using /settimezone command.',
+        );
+        ctx.session.editScene = undefined;
+        return;
+      }
+
+      const oldTask = taskData.uncompleted[state.taskIdx];
+      if (!oldTask) {
+        await ctx.reply('❌ Task not found.');
+        ctx.session.editScene = undefined;
+        return;
+      }
+
+      let updatedTask = validateAndGetUpdatedTask(
+        taskData.uncompleted,
+        oldTask,
+        fieldToUpdate,
         newValue,
-        updatedTask.tags,
-        metadata.timezone,
       );
-      updatedTask = { ...updatedTask, ...generatedTask };
+
+      if (!updatedTask) {
+        await ctx.reply(
+          `⚠️ The new value is the same as the current one for *${escapeMarkdownV2(
+            fieldToUpdate,
+          )}*\\. No changes made\\.`,
+          { parse_mode: 'MarkdownV2' },
+        );
+        ctx.session.editScene = undefined;
+        return;
+      }
+
+      if (fieldToUpdate === 'name') {
+        const generatedTask = await generateAiTask(
+          newValue,
+          updatedTask.tags,
+          metadata.timezone,
+        );
+        updatedTask = { ...updatedTask, ...generatedTask };
+      }
+
+      taskData.uncompleted[state.taskIdx] = updatedTask;
+      await tasks.save(userId, taskData, metadata);
+
+      await ctx.reply(
+        formatOperatedTaskStr(updatedTask, {
+          command: Command.EDIT,
+          prefix: `✅ *${escapeMarkdownV2(state.field)}* in `,
+        }),
+        { parse_mode: 'MarkdownV2' },
+      );
+
+      // Calendar Integration Logic
+      if (oldTask.calendarEventId) {
+        if (
+          ['name', 'description', 'link', 'date', 'time', 'duration'].includes(
+            fieldToUpdate,
+          )
+        ) {
+          await promptCalendarAction(ctx, 'Update Google Calendar Event?', [
+            {
+              type: 'update',
+              taskName: updatedTask.name,
+              calendarEventId: oldTask.calendarEventId,
+            },
+          ]);
+        }
+      } else {
+        if (
+          ['date', 'time', 'duration'].includes(fieldToUpdate) &&
+          updatedTask.date &&
+          updatedTask.time
+        ) {
+          await promptCalendarAction(ctx, 'Add this task to Google Calendar?', [
+            { type: 'add', taskName: updatedTask.name },
+          ]);
+        }
+      }
+    } catch (error) {
+      await ctx.reply(
+        `❌ Failed to update: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
+      logger.errorWithContext({ userId, op: Command.EDIT, error });
     }
 
-    taskData.uncompleted[state.taskIdx] = updatedTask;
-    await saveTasks(taskData, metadata);
+    ctx.session.editScene = undefined;
+  });
 
-    await ctx.reply(
-      formatOperatedTaskStr(updatedTask, {
-        command: Command.EDIT,
-        prefix: `✅ *${escapeMarkdownV2(state.field)}* in `,
-      }),
-      { parse_mode: 'MarkdownV2' },
-    );
-
-    // Calendar Integration Logic
-    if (oldTask.calendarEventId) {
-      if (
-        ['name', 'description', 'link', 'date', 'time', 'duration'].includes(
-          fieldToUpdate,
-        )
-      ) {
-        await promptCalendarAction(ctx, 'Update Google Calendar Event?', [
-          {
-            type: 'update',
-            taskName: updatedTask.name,
-            calendarEventId: oldTask.calendarEventId,
-          },
-        ]);
-      }
-    } else {
-      if (
-        ['date', 'time', 'duration'].includes(fieldToUpdate) &&
-        updatedTask.date &&
-        updatedTask.time
-      ) {
-        await promptCalendarAction(ctx, 'Add this task to Google Calendar?', [
-          { type: 'add', taskName: updatedTask.name },
-        ]);
-      }
-    }
-  } catch (error) {
-    await ctx.reply(
-      `❌ Failed to update: ${error instanceof Error ? error.message : 'Unknown error'}`,
-    );
-    logger.errorWithContext({ userId, op: Command.EDIT, error });
-  }
-
-  ctx.session.editScene = undefined;
-});
+  return { editSceneComposer, enterEditScene };
+};
 
 // -- Helpers --
 

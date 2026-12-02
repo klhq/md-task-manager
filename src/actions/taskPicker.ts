@@ -1,9 +1,7 @@
 import { type Composer, InlineKeyboard } from 'grammy';
 import type { Task, TaskData } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
-import { enterEditScene } from '../scenes/editTaskScene.js';
-import { queryTasks } from '../services/queryTasks.js';
-import { saveTasks } from '../services/saveTasks.js';
+import type { TaskService } from '../services/taskService.js';
 import { markTaskCompleted, promptCalendarAction } from '../utils/index.js';
 
 const TASKS_PER_PAGE = 8;
@@ -87,7 +85,16 @@ export const generateRemovePickerKeyboard = (
 
 // --- Callback handler ---
 
-export const registerTaskPickerAction = (composer: Composer<BotContext>) => {
+export const registerTaskPickerAction = (
+  composer: Composer<BotContext>,
+  {
+    tasks,
+    enterEditScene,
+  }: {
+    tasks: TaskService;
+    enterEditScene: (ctx: BotContext, taskIdx: number) => Promise<void>;
+  },
+) => {
   composer.callbackQuery(
     /^pick_(complete|remove|edit)_(u_\d+|c_\d+|page_\d+|cancel)$/,
     async (ctx) => {
@@ -105,7 +112,7 @@ export const registerTaskPickerAction = (composer: Composer<BotContext>) => {
       // Pagination
       if (action.startsWith('page_')) {
         const page = parseInt(action.split('_')[1], 10);
-        const { taskData } = await queryTasks();
+        const { taskData } = await tasks.query(ctx.from!.id);
 
         let keyboard: InlineKeyboard;
         if (command === 'remove') {
@@ -128,24 +135,24 @@ export const registerTaskPickerAction = (composer: Composer<BotContext>) => {
       // Task selection: parse type and index
       const [taskType, idxStr] = action.split('_') as [TaskType, string];
       const idx = parseInt(idxStr, 10);
-      const { taskData, metadata } = await queryTasks();
+      const { taskData, metadata } = await tasks.query(ctx.from!.id);
 
-      const tasks =
+      const taskList =
         taskType === 'u' ? taskData.uncompleted : taskData.completed;
 
-      if (idx < 0 || idx >= tasks.length) {
+      if (idx < 0 || idx >= taskList.length) {
         await ctx.editMessageText(
           '⚠️ Task list has changed. Please try the command again.',
         );
         return;
       }
 
-      const task = tasks[idx];
+      const task = taskList[idx];
 
       if (command === 'complete') {
-        await handleComplete(ctx, taskData, metadata, task);
+        await handleComplete(ctx, tasks, taskData, metadata, task);
       } else if (command === 'remove') {
-        await handleRemove(ctx, taskData, metadata, taskType, idx, task);
+        await handleRemove(ctx, tasks, taskData, metadata, taskType, idx, task);
       } else if (command === 'edit') {
         await ctx.editMessageText(`✏️ Editing: ${task.name}`);
         await enterEditScene(ctx, idx);
@@ -158,17 +165,19 @@ export const registerTaskPickerAction = (composer: Composer<BotContext>) => {
 
 const handleComplete = async (
   ctx: BotContext,
+  tasks: TaskService,
   taskData: TaskData,
   metadata: { timezone?: string },
   task: Task,
 ) => {
   markTaskCompleted(task, metadata.timezone);
-  await saveTasks(taskData, metadata);
+  await tasks.save(ctx.from!.id, taskData, metadata);
   await ctx.editMessageText(`✅ Completed: ${task.name}`);
 };
 
 const handleRemove = async (
   ctx: BotContext,
+  tasks: TaskService,
   taskData: TaskData,
   metadata: { timezone?: string },
   taskType: TaskType,
@@ -178,7 +187,7 @@ const handleRemove = async (
   const calendarEventId = task.calendarEventId;
   const list = taskType === 'u' ? 'uncompleted' : 'completed';
   taskData[list].splice(idx, 1);
-  await saveTasks(taskData, metadata);
+  await tasks.save(ctx.from!.id, taskData, metadata);
 
   await ctx.editMessageText(`🗑️ Removed: ${task.name}`);
 

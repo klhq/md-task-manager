@@ -14,11 +14,13 @@ const getCalendarService = async () => {
 
 import logger from '../core/logger.js';
 import type { Task } from '../core/types.js';
-import { queryTasks } from '../services/queryTasks.js';
-import { saveTasks } from '../services/saveTasks.js';
+import type { TaskService } from '../services/taskService.js';
 import { findTaskIdxByName } from '../utils/index.js';
 
-export const registerCalendarAction = (composer: Composer<BotContext>) => {
+export const registerCalendarAction = (
+  composer: Composer<BotContext>,
+  { tasks }: { tasks: TaskService },
+) => {
   composer.callbackQuery(['cal_yes', 'cal_no'], async (ctx) => {
     const action = ctx.match;
     const isYes = action === 'cal_yes';
@@ -50,7 +52,7 @@ export const registerCalendarAction = (composer: Composer<BotContext>) => {
 
     try {
       const calendarService = await getCalendarService();
-      const { metadata, taskData } = await queryTasks();
+      const { metadata, taskData } = await tasks.query(userId);
 
       if (!metadata.timezone) {
         await ctx.reply(
@@ -145,7 +147,7 @@ export const registerCalendarAction = (composer: Composer<BotContext>) => {
 
       // Save once after all ops
       if (successCount > 0) {
-        await saveTasks(taskData, metadata);
+        await tasks.save(userId, taskData, metadata);
       }
 
       await ctx.reply(

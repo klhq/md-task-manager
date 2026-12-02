@@ -4,26 +4,23 @@ import { registerCalendarAction } from './actions/calendar.js';
 import { registerSortAction } from './actions/sort.js';
 import { registerTaskPickerAction } from './actions/taskPicker.js';
 import { aboutCommand } from './commands/about.js';
-import { addCommand, addSceneComposer } from './commands/add.js';
-import { clearCompletedCommand } from './commands/clearCompleted.js';
-import { completeCommand } from './commands/complete.js';
-import { editCommand } from './commands/edit.js';
-import { listCommand } from './commands/list.js';
-import { removeCommand } from './commands/remove.js';
-import { searchCommand } from './commands/search.js';
-import { sortCommand } from './commands/sort.js';
-import {
-  applyTimezone,
-  myTimezoneCommand,
-  setTimezoneCommand,
-} from './commands/timezone.js';
-import { todayCommand } from './commands/today.js';
+import { createAdd } from './commands/add.js';
+import { createClearCompletedCommand } from './commands/clearCompleted.js';
+import { createCompleteCommand } from './commands/complete.js';
+import { createEditCommand } from './commands/edit.js';
+import { createListCommand } from './commands/list.js';
+import { createRemoveCommand } from './commands/remove.js';
+import { createSearchCommand } from './commands/search.js';
+import { createSortCommand } from './commands/sort.js';
+import { createTimezoneCommands } from './commands/timezone.js';
+import { createTodayCommand } from './commands/today.js';
 import { whatsnewCommand } from './commands/whatsnew.js';
+import { tasks } from './container.js';
 import { Command, IS_PROD } from './core/config.js';
 import logger from './core/logger.js';
 import { allowlist } from './middlewares/allowlist.js';
 import { type BotContext, sessionMiddleware } from './middlewares/session.js';
-import { editSceneComposer, enterEditScene } from './scenes/editTaskScene.js';
+import { createEditScene } from './scenes/editTaskScene.js';
 import { START_WORDING } from './views/generalView.js';
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -53,6 +50,12 @@ const infoComposer = new Composer<BotContext>();
 infoComposer.command(Command.ABOUT, aboutCommand);
 infoComposer.command(Command.WHATSNEW, whatsnewCommand);
 
+const { addCommand, addSceneComposer } = createAdd({ tasks });
+const editCommand = createEditCommand({ tasks });
+const { editSceneComposer, enterEditScene } = createEditScene({ tasks });
+const { applyTimezone, myTimezoneCommand, setTimezoneCommand } =
+  createTimezoneCommands({ tasks });
+
 export const opComposer = new Composer<BotContext>();
 
 // Scene composers must be mounted before commands for session isolation
@@ -61,21 +64,24 @@ opComposer.use(editSceneComposer);
 opComposer.use(allowlist);
 
 opComposer.command(Command.ADD, addCommand);
-opComposer.command(Command.LIST, listCommand);
-opComposer.command(Command.COMPLETE, completeCommand);
+opComposer.command(Command.LIST, createListCommand({ tasks }));
+opComposer.command(Command.COMPLETE, createCompleteCommand({ tasks }));
 opComposer.command(Command.EDIT, (ctx) => editCommand(ctx, enterEditScene));
-opComposer.command(Command.REMOVE, removeCommand);
-opComposer.command(Command.CLEARCOMPLETED, clearCompletedCommand);
+opComposer.command(Command.REMOVE, createRemoveCommand({ tasks }));
+opComposer.command(
+  Command.CLEARCOMPLETED,
+  createClearCompletedCommand({ tasks }),
+);
 opComposer.command(Command.SETTIMEZONE, setTimezoneCommand);
 opComposer.command(Command.MYTIMEZONE, myTimezoneCommand);
-opComposer.command(Command.TODAY, todayCommand);
-opComposer.command(Command.SORT, sortCommand);
-opComposer.command(Command.SEARCH, searchCommand);
+opComposer.command(Command.TODAY, createTodayCommand({ tasks }));
+opComposer.command(Command.SORT, createSortCommand({ tasks }));
+opComposer.command(Command.SEARCH, createSearchCommand({ tasks }));
 
 // Actions registered on opComposer (behind allowlist)
-registerSortAction(opComposer);
-registerCalendarAction(opComposer);
-registerTaskPickerAction(opComposer);
+registerSortAction(opComposer, { tasks });
+registerCalendarAction(opComposer, { tasks });
+registerTaskPickerAction(opComposer, { tasks, enterEditScene });
 
 opComposer.callbackQuery(/^tz_(.+)$/, async (ctx) => {
   const value = ctx.match[1];

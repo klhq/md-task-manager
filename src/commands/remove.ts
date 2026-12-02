@@ -3,8 +3,7 @@ import { Command } from '../core/config.js';
 import logger from '../core/logger.js';
 import type { TaskTypeToOp } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
-import { queryTasks } from '../services/queryTasks.js';
-import { saveTasks } from '../services/saveTasks.js';
+import type { TaskService } from '../services/taskService.js';
 import {
   extractArg,
   findTaskIdxByName,
@@ -17,77 +16,79 @@ import {
   TASK_NOT_FOUND_MESSAGE,
 } from '../views/generalView.js';
 
-export const removeCommand = async (ctx: BotContext) => {
-  if (!ctx.message || !('text' in ctx.message)) {
-    return ctx.reply('❌ Please provide a task name to remove');
-  }
-
-  try {
-    ctx.chatAction = 'typing';
-    const text = ctx.message.text!;
-    const arg = extractArg(text, Command.REMOVE);
-
-    if (!arg) {
-      const { taskData } = await queryTasks();
-      const total = taskData.uncompleted.length + taskData.completed.length;
-      if (total === 0) return ctx.reply(NO_TASK_MESSAGE);
-      return ctx.reply('Select a task to remove:', {
-        reply_markup: generateRemovePickerKeyboard(taskData, 0),
-      });
+export const createRemoveCommand =
+  ({ tasks }: { tasks: TaskService }) =>
+  async (ctx: BotContext) => {
+    if (!ctx.message || !('text' in ctx.message)) {
+      return ctx.reply('❌ Please provide a task name to remove');
     }
 
-    const { taskData, metadata } = await queryTasks();
+    try {
+      ctx.chatAction = 'typing';
+      const text = ctx.message.text!;
+      const arg = extractArg(text, Command.REMOVE);
 
-    let taskIdx = findTaskIdxByName(taskData.uncompleted, arg);
-    let taskTypeToRemove: TaskTypeToOp = 'none';
-    if (taskIdx === -1) {
-      taskIdx = findTaskIdxByName(taskData.completed, arg);
-      if (taskIdx === -1) {
-        return ctx.reply(TASK_NOT_FOUND_MESSAGE);
+      if (!arg) {
+        const { taskData } = await tasks.query(ctx.from!.id);
+        const total = taskData.uncompleted.length + taskData.completed.length;
+        if (total === 0) return ctx.reply(NO_TASK_MESSAGE);
+        return ctx.reply('Select a task to remove:', {
+          reply_markup: generateRemovePickerKeyboard(taskData, 0),
+        });
       }
-      taskTypeToRemove = 'completed';
-    } else {
-      taskTypeToRemove = 'uncompleted';
-    }
 
-    const taskToRemove =
-      taskTypeToRemove === 'uncompleted'
-        ? taskData.uncompleted[taskIdx]
-        : taskData.completed[taskIdx];
+      const { taskData, metadata } = await tasks.query(ctx.from!.id);
 
-    logger.infoWithContext({
-      userId: ctx.from?.id,
-      op: Command.REMOVE,
-      message: `Attempting to remove task from ${taskTypeToRemove} tasks: ${taskToRemove?.name}`,
-    });
+      let taskIdx = findTaskIdxByName(taskData.uncompleted, arg);
+      let taskTypeToRemove: TaskTypeToOp = 'none';
+      if (taskIdx === -1) {
+        taskIdx = findTaskIdxByName(taskData.completed, arg);
+        if (taskIdx === -1) {
+          return ctx.reply(TASK_NOT_FOUND_MESSAGE);
+        }
+        taskTypeToRemove = 'completed';
+      } else {
+        taskTypeToRemove = 'uncompleted';
+      }
 
-    const calendarEventId = taskToRemove.calendarEventId;
+      const taskToRemove =
+        taskTypeToRemove === 'uncompleted'
+          ? taskData.uncompleted[taskIdx]
+          : taskData.completed[taskIdx];
 
-    // Then remove from task table
-    taskData[taskTypeToRemove].splice(taskIdx, 1);
-    await saveTasks(taskData, metadata);
+      logger.infoWithContext({
+        userId: ctx.from?.id,
+        op: Command.REMOVE,
+        message: `Attempting to remove task from ${taskTypeToRemove} tasks: ${taskToRemove?.name}`,
+      });
 
-    await ctx.reply(
-      formatOperatedTaskStr(taskToRemove, {
-        command: Command.REMOVE,
-        prefix: '🗑️ ',
-      }),
-      { parse_mode: 'MarkdownV2' },
-    );
+      const calendarEventId = taskToRemove.calendarEventId;
 
-    if (calendarEventId) {
-      await promptCalendarAction(
+      // Then remove from task table
+      taskData[taskTypeToRemove].splice(taskIdx, 1);
+      await tasks.save(ctx.from!.id, taskData, metadata);
+
+      await ctx.reply(
+        formatOperatedTaskStr(taskToRemove, {
+          command: Command.REMOVE,
+          prefix: '🗑️ ',
+        }),
+        { parse_mode: 'MarkdownV2' },
+      );
+
+      if (calendarEventId) {
+        await promptCalendarAction(
+          ctx,
+          'Remove corresponding Google Calendar Event?',
+          [{ type: 'remove', taskName: taskToRemove.name, calendarEventId }],
+        );
+      }
+    } catch (error) {
+      logAndReplyError(
         ctx,
-        'Remove corresponding Google Calendar Event?',
-        [{ type: 'remove', taskName: taskToRemove.name, calendarEventId }],
+        Command.REMOVE,
+        error,
+        '❌ Error removing task. Please try again.',
       );
     }
-  } catch (error) {
-    logAndReplyError(
-      ctx,
-      Command.REMOVE,
-      error,
-      '❌ Error removing task. Please try again.',
-    );
-  }
-};
+  };

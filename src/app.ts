@@ -1,14 +1,17 @@
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import bot from './bot.js';
+import { tasks } from './container.js';
 import { IS_PROD } from './core/config.js';
 import { AppError } from './core/error.js';
 import logger from './core/logger.js';
 import { verifyCron } from './middlewares/verifyCron.js';
 import { verifyGithubWebhook } from './middlewares/verifyGithubWebhook.js';
-import { cronHandler } from './routes/cron.js';
+import { createCronHandler } from './routes/cron.js';
 import { githubWebhookHandler } from './routes/githubWebhook.js';
 import { healthHandler } from './routes/health.js';
+
+const cronHandler = createCronHandler({ tasks });
 
 const app = new Hono();
 
