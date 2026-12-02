@@ -1,4 +1,4 @@
-import { format } from 'date-fns-tz';
+import { formatInTimeZone } from 'date-fns-tz';
 import { z } from 'zod';
 
 import logger from '../core/logger.js';
@@ -90,8 +90,8 @@ const getModel = async () => {
 
 const getSystemPrompt = (timezone: string) => {
   const now = new Date();
-  const todayInTz = format(now, 'yyyy-MM-dd', { timeZone: timezone });
-  const dayOfWeekInTz = format(now, 'EEEE', { timeZone: timezone });
+  const todayInTz = formatInTimeZone(now, timezone, 'yyyy-MM-dd');
+  const dayOfWeekInTz = formatInTimeZone(now, timezone, 'EEEE');
 
   return `
 You are a high-precision Task Extraction Engine.

@@ -1,4 +1,4 @@
-import { format } from 'date-fns-tz';
+import { format, formatInTimeZone } from 'date-fns-tz';
 import { InlineKeyboard } from 'grammy';
 import { Command } from '../core/config.js';
 import logger from '../core/logger.js';
@@ -217,7 +217,7 @@ export const getTasksByDay = (
   now: Date,
   timezone: string,
 ): Task[] => {
-  const today = format(now, 'yyyy-MM-dd', { timeZone: timezone });
+  const today = formatInTimeZone(now, timezone, 'yyyy-MM-dd');
 
   const pendingTasks: Task[] = [];
   const allDayEvents: Task[] = [];
@@ -259,9 +259,9 @@ export const findTaskIdxByName = (
 export const markTaskCompleted = (task: Task, timezone?: string) => {
   task.completed = true;
   const now = new Date();
-  const completedAt = format(now, 'yyyy-MM-dd HH:mm:ss', {
-    timeZone: timezone,
-  });
+  const completedAt = timezone
+    ? formatInTimeZone(now, timezone, 'yyyy-MM-dd HH:mm:ss')
+    : format(now, 'yyyy-MM-dd HH:mm:ss');
   task.log = `Completed ${completedAt} (${timezone})`;
 };
 

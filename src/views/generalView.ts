@@ -1,4 +1,4 @@
-import { format } from 'date-fns-tz';
+import { formatInTimeZone } from 'date-fns-tz';
 import { COMMANDS, Command } from '../core/config.js';
 import type { Task } from '../core/types.js';
 import { escapeMarkdownV2, formatTaskListStr } from '../utils/index.js';
@@ -21,7 +21,7 @@ export const getTodaysTasksMessage = (
 ): string => {
   const tasksStr = formatTaskListStr(tasks);
   const today = new Date();
-  const formattedDate = format(today, 'EEEE, MMM d', { timeZone: timezone });
+  const formattedDate = formatInTimeZone(today, timezone, 'EEEE, MMM d');
 
   return `${icon} *${title}*\n${escapeMarkdownV2(formattedDate)} • ${tasks.length} task${tasks.length > 1 ? 's' : ''}\n━━━━━━━━━━━━━━━\n\n${tasksStr}`;
 };
