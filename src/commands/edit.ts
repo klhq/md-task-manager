@@ -26,20 +26,22 @@ export const createEditCommand =
     const text = ctx.message.text!;
     const arg = extractArg(text, Command.EDIT);
 
-    if (!arg) {
-      const { taskData } = await tasks.query(ctx.from!.id);
-      if (taskData.uncompleted.length === 0) return ctx.reply(NO_TASK_MESSAGE);
-      return ctx.reply('Select a task to edit:', {
-        reply_markup: generateTaskPickerKeyboard(
-          taskData.uncompleted,
-          'edit',
-          'u',
-          0,
-        ),
-      });
-    }
-
     try {
+      if (!arg) {
+        const { taskData } = await tasks.query(ctx.from!.id);
+        if (taskData.uncompleted.length === 0) {
+          return ctx.reply(NO_TASK_MESSAGE);
+        }
+        return ctx.reply('Select a task to edit:', {
+          reply_markup: generateTaskPickerKeyboard(
+            taskData.uncompleted,
+            'edit',
+            'u',
+            0,
+          ),
+        });
+      }
+
       const { taskData } = await tasks.query(ctx.from!.id);
       const taskIdx = findTaskIdxByName(taskData.uncompleted, arg);
 

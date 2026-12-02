@@ -12,9 +12,9 @@ export const createClearCompletedCommand =
       taskData.completed = [];
       const success = await tasks.save(ctx.from!.id, taskData, metadata);
       if (success) {
-        ctx.reply('Cleared all completed tasks!');
+        await ctx.reply('Cleared all completed tasks!');
       } else {
-        ctx.reply('❌ Failed to clear completed tasks.');
+        await ctx.reply('❌ Failed to clear completed tasks.');
       }
     } catch (error) {
       logAndReplyError(

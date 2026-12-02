@@ -59,7 +59,7 @@ export const createListCommand =
 
       const message = `${title}\n\n${formatTaskListStr(tasksToDisplay, showStatus)}`;
 
-      ctx.reply(message, { parse_mode: 'MarkdownV2' });
+      await ctx.reply(message, { parse_mode: 'MarkdownV2' });
     } catch (error) {
       logAndReplyError(ctx, Command.LIST, error, '❌ Error fetching tasks.');
     }

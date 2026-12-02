@@ -49,7 +49,7 @@ export const createCompleteCommand =
       markTaskCompleted(taskData.uncompleted[taskIdx], metadata.timezone);
       await tasks.save(ctx.from!.id, taskData, metadata);
 
-      ctx.reply(`✅ Completed: ${arg}`);
+      await ctx.reply(`✅ Completed: ${arg}`);
     } catch (error) {
       logAndReplyError(
         ctx,

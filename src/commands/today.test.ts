@@ -119,3 +119,22 @@ describe('createTodayCommand', () => {
     expect(queries).toEqual([42]);
   });
 });
+
+describe('/today when Telegram rejects the answer', () => {
+  it('replies with the error message instead of failing silently', async () => {
+    storage.seed({
+      uncompleted: [createTask({ name: 'DueToday', date: '2026-06-15' })],
+      metadata: { timezone: TIMEZONE },
+    });
+    const { ctx, replies } = createFakeCtx({
+      text: '/today',
+      failReplyWhen: (_text, options) => options?.parse_mode === 'MarkdownV2',
+    });
+
+    await todayCommand(ctx);
+
+    expect(replies).toEqual([
+      { text: "❌ Failed to get today's tasks.", options: undefined },
+    ]);
+  });
+});

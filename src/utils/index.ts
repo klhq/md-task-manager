@@ -280,6 +280,17 @@ export const promptCalendarAction = async (
 
 const NO_STORAGE_PATTERN = /no storage configured/i;
 
+/**
+ * Sends an error reply without waiting for it. Nothing awaits it, so a reply
+ * that Telegram rejects is logged here instead of becoming an unhandled
+ * rejection.
+ */
+const replyWithoutWaiting = (ctx: BotContext, text: string, op: string) => {
+  ctx.reply(text).catch((replyError) => {
+    logger.errorWithContext({ userId: ctx.from?.id, op, error: replyError });
+  });
+};
+
 export const logAndReplyError = (
   ctx: BotContext,
   op: string,
@@ -289,12 +300,14 @@ export const logAndReplyError = (
   const errMsg = error instanceof Error ? error.message : '';
 
   if (NO_STORAGE_PATTERN.test(errMsg)) {
-    ctx.reply(
+    replyWithoutWaiting(
+      ctx,
       '📦 No storage connected yet. Use /start to set up your storage provider.',
+      op,
     );
     return;
   }
 
   logger.errorWithContext({ userId: ctx.from?.id, op, error });
-  ctx.reply(message);
+  replyWithoutWaiting(ctx, message, op);
 };

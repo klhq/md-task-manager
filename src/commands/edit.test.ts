@@ -127,6 +127,22 @@ describe('/edit (characterization)', () => {
       },
     ]);
   });
+
+  it('replies with an error message when storage fails and no task name is given', async () => {
+    storage.failWith(new Error('storage down'));
+    const { ctx, replies } = createFakeCtx({ text: '/edit' });
+    const { enter, calls } = createEnterSpy();
+
+    await editCommand(ctx, enter);
+
+    expect(replies).toEqual([
+      {
+        text: '❌ Error initiating edit. Please try again.',
+        options: undefined,
+      },
+    ]);
+    expect(calls).toEqual([]);
+  });
 });
 
 describe('createEditCommand', () => {

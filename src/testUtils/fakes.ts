@@ -18,6 +18,11 @@ interface FakeCtxInit {
   callbackData?: string;
   userId?: number;
   session?: Record<string, unknown>;
+  /**
+   * Makes a reply fail, as when Telegram rejects a message (for example one
+   * with broken MarkdownV2). A failed reply is not recorded in `replies`.
+   */
+  failReplyWhen?: (text: string, options?: FakeReply['options']) => boolean;
 }
 
 /**
@@ -30,6 +35,7 @@ export const createFakeCtx = ({
   callbackData,
   userId = 1,
   session = {},
+  failReplyWhen,
 }: FakeCtxInit = {}) => {
   const replies: FakeReply[] = [];
   const edits: string[] = [];
@@ -52,6 +58,9 @@ export const createFakeCtx = ({
     session: fakeSession,
     chatAction: undefined as unknown,
     reply: async (replyText: string, options?: FakeReply['options']) => {
+      if (failReplyWhen?.(replyText, options)) {
+        throw new Error("Bad Request: can't parse entities");
+      }
       replies.push({ text: replyText, options });
       return {};
     },

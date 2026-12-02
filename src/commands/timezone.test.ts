@@ -211,3 +211,19 @@ describe('createTimezoneCommands', () => {
     expect(saves.map((save) => save.userId)).toEqual([42]);
   });
 });
+
+describe('/mytimezone when Telegram rejects the answer', () => {
+  it('replies with the error message instead of failing silently', async () => {
+    storage.seed({ metadata: { timezone: 'UTC' } });
+    const { ctx, replies } = createFakeCtx({
+      text: '/mytimezone',
+      failReplyWhen: (_text, options) => options?.parse_mode === 'Markdown',
+    });
+
+    await myTimezoneCommand(ctx);
+
+    expect(replies).toEqual([
+      { text: '❌ Failed to retrieve timezone.', options: undefined },
+    ]);
+  });
+});

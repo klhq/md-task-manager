@@ -5,13 +5,21 @@
   "type": "module",
   "exports": {
     "./core/*": "./src/core/*.ts",
+    "./core/*.test": null,
     "./commands/*": "./src/commands/*.ts",
+    "./commands/*.test": null,
     "./actions/*": "./src/actions/*.ts",
+    "./actions/*.test": null,
     "./scenes/*": "./src/scenes/*.ts",
+    "./scenes/*.test": null,
     "./clients/*": "./src/clients/*.ts",
+    "./clients/*.test": null,
     "./services/*": "./src/services/*.ts",
+    "./services/*.test": null,
     "./views/*": "./src/views/*.ts",
-    "./testUtils/*": "./src/testUtils/*.ts"
+    "./views/*.test": null,
+    "./testUtils/*": "./src/testUtils/*.ts",
+    "./testUtils/*.test": null
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

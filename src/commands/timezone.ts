@@ -14,7 +14,7 @@ export const createTimezoneCommands = ({ tasks }: { tasks: TaskService }) => {
       ctx.chatAction = 'typing';
       const { metadata } = await tasks.query(ctx.from!.id);
       const timezone = metadata.timezone || 'Not set';
-      ctx.reply(`🌍 Current timezone: *${timezone}*`, {
+      await ctx.reply(`🌍 Current timezone: *${timezone}*`, {
         parse_mode: 'Markdown',
       });
     } catch (error) {
@@ -23,7 +23,7 @@ export const createTimezoneCommands = ({ tasks }: { tasks: TaskService }) => {
         op: Command.MYTIMEZONE,
         error,
       });
-      ctx.reply('❌ Failed to retrieve timezone.');
+      await ctx.reply('❌ Failed to retrieve timezone.');
     }
   };
 

@@ -30,7 +30,7 @@ export const createTodayCommand =
 
       const response = getTodaysTasksMessage(todaysTasks, metadata.timezone!);
 
-      ctx.reply(response, { parse_mode: 'MarkdownV2' });
+      await ctx.reply(response, { parse_mode: 'MarkdownV2' });
     } catch (error) {
       logAndReplyError(
         ctx,

@@ -68,6 +68,30 @@ describe('/search (characterization)', () => {
     expect(replies[0].text).not.toContain('Other');
   });
 
+  it('does not treat a missing description as the word "undefined"', async () => {
+    storage.seed({
+      uncompleted: [createTask({ name: 'Buy milk' })],
+    });
+    const { ctx, replies } = createFakeCtx({ text: '/search undefined' });
+
+    await searchCommand(ctx);
+
+    expect(replies).toEqual([
+      { text: 'No tasks found matching "undefined".', options: undefined },
+    ]);
+  });
+
+  it('still finds a task without a description by its name', async () => {
+    storage.seed({
+      uncompleted: [createTask({ name: 'Buy milk' })],
+    });
+    const { ctx, replies } = createFakeCtx({ text: '/search milk' });
+
+    await searchCommand(ctx);
+
+    expect(replies[0].text).toContain('Buy milk');
+  });
+
   it('includes completed tasks in the results', async () => {
     storage.seed({
       completed: [createTask({ name: 'Old report', completed: true })],
@@ -125,5 +149,21 @@ describe('createSearchCommand', () => {
     await createSearchCommand({ tasks: service })(ctx);
 
     expect(queries).toEqual([42]);
+  });
+});
+
+describe('/search when Telegram rejects the answer', () => {
+  it('replies with the error message instead of failing silently', async () => {
+    storage.seed({ uncompleted: [createTask({ name: 'Buy milk' })] });
+    const { ctx, replies } = createFakeCtx({
+      text: '/search milk',
+      failReplyWhen: (_text, options) => options?.parse_mode === 'MarkdownV2',
+    });
+
+    await searchCommand(ctx);
+
+    expect(replies).toEqual([
+      { text: '❌ Error searching tasks.', options: undefined },
+    ]);
   });
 });

@@ -142,3 +142,19 @@ describe('/list (characterization)', () => {
     ]);
   });
 });
+
+describe('/list when Telegram rejects the answer', () => {
+  it('replies with the error message instead of failing silently', async () => {
+    storage.seed({ uncompleted: [createTask({ name: 'Buy milk' })] });
+    const { ctx, replies } = createFakeCtx({
+      text: '/list',
+      failReplyWhen: (_text, options) => options?.parse_mode === 'MarkdownV2',
+    });
+
+    await listCommand(ctx);
+
+    expect(replies).toEqual([
+      { text: '❌ Error fetching tasks.', options: undefined },
+    ]);
+  });
+});

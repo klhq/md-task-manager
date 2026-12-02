@@ -141,3 +141,25 @@ describe('createCompleteCommand', () => {
     expect(queries).toEqual([42]);
   });
 });
+
+describe('/complete when Telegram rejects the answer', () => {
+  it('replies with the error message instead of failing silently', async () => {
+    storage.seed({
+      uncompleted: [createTask({ name: 'Buy milk' })],
+      metadata: { timezone: 'UTC' },
+    });
+    const { ctx, replies } = createFakeCtx({
+      text: '/complete Buy milk',
+      failReplyWhen: (text) => text.startsWith('✅ Completed'),
+    });
+
+    await completeCommand(ctx);
+
+    expect(replies).toEqual([
+      {
+        text: '❌ Error completing task. Please try again.',
+        options: undefined,
+      },
+    ]);
+  });
+});

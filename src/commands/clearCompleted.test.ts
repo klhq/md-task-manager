@@ -84,3 +84,21 @@ describe('createClearCompletedCommand', () => {
     expect(saves.map((save) => save.userId)).toEqual([42]);
   });
 });
+
+describe('/clearcompleted when Telegram rejects the answer', () => {
+  it('replies with the error message instead of failing silently', async () => {
+    storage.seed({
+      completed: [createTask({ name: 'Finished', completed: true })],
+    });
+    const { ctx, replies } = createFakeCtx({
+      text: '/clearcompleted',
+      failReplyWhen: (text) => text === 'Cleared all completed tasks!',
+    });
+
+    await clearCompletedCommand(ctx);
+
+    expect(replies).toEqual([
+      { text: '❌ Failed to clear completed tasks.', options: undefined },
+    ]);
+  });
+});

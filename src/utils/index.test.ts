@@ -215,3 +215,27 @@ describe('promptCalendarAction', () => {
     expect(events).toEqual(['stored', 'asked']);
   });
 });
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+// bun test fails a test during which a promise rejection goes unhandled. That
+// is what these tests rely on: a reply that fails and is not caught.
+describe('logAndReplyError when the reply itself fails', () => {
+  it('survives an error message that cannot be sent', async () => {
+    const { ctx, replies } = createFakeCtx({ failReplyWhen: () => true });
+
+    logAndReplyError(ctx, 'LIST', new Error('boom'));
+    await settle();
+
+    expect(replies).toEqual([]);
+  });
+
+  it('survives a /start hint that cannot be sent', async () => {
+    const { ctx, replies } = createFakeCtx({ failReplyWhen: () => true });
+
+    logAndReplyError(ctx, 'LIST', new Error('No storage configured'));
+    await settle();
+
+    expect(replies).toEqual([]);
+  });
+});

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import pkg from '../package.json';
 
 const ROOT = join(import.meta.dir, '..');
-const exportsMap = (pkg as { exports?: Record<string, string> }).exports;
+const exportsMap = (pkg as { exports?: Record<string, string | null> }).exports;
 
 describe('package exports', () => {
   it('declares an exports map', () => {
@@ -13,6 +13,7 @@ describe('package exports', () => {
 
   it('points every entry at source that exists', () => {
     const missing = Object.entries(exportsMap ?? {})
+      .filter((entry): entry is [string, string] => entry[1] !== null)
       .filter(([, target]) => {
         if (!target.includes('*')) return !existsSync(join(ROOT, target));
         const dir = join(ROOT, dirname(target));
@@ -39,5 +40,19 @@ describe('package exports', () => {
     );
 
     expect(unexpected).toEqual([]);
+  });
+
+  it('keeps test files out of every wildcard entry', () => {
+    const map = exportsMap ?? {};
+    const wildcards = Object.keys(map).filter(
+      (key) => key.endsWith('/*') && map[key] !== null,
+    );
+    const notExcluded = wildcards.filter((key) => {
+      const testKey = `${key}.test`;
+      return !(testKey in map) || map[testKey] !== null;
+    });
+
+    expect(wildcards.length).toBeGreaterThan(0);
+    expect(notExcluded).toEqual([]);
   });
 });

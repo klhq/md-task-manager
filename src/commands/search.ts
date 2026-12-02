@@ -27,7 +27,7 @@ export const createSearchCommand =
 
       const allTasks = taskData.uncompleted.concat(taskData.completed);
       const matches = allTasks.filter((task) => {
-        const haystack = `${task.name} ${task.description}`.toLowerCase();
+        const haystack = `${task.name} ${task.description ?? ''}`.toLowerCase();
         return words.every((word) => haystack.includes(word));
       });
 
@@ -38,7 +38,7 @@ export const createSearchCommand =
       const escaped = escapeMarkdownV2(arg);
       const message = `🔍 *Search results for "${escaped}":*\n\n${formatTaskListStr(matches, true)}`;
 
-      ctx.reply(message, { parse_mode: 'MarkdownV2' });
+      await ctx.reply(message, { parse_mode: 'MarkdownV2' });
     } catch (error) {
       logAndReplyError(ctx, Command.SEARCH, error, '❌ Error searching tasks.');
     }
