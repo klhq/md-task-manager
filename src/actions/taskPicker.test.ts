@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { Composer } from 'grammy';
 import type { BotContext } from '../middlewares/session.js';
+import { createInMemoryCalendarOpsStore } from '../services/calendarOpsStore.js';
 import {
   createFakeCtx,
   createRecordingTaskService,
@@ -29,12 +30,14 @@ const createEnterSpy = () => {
 const buildComposer = (
   options: {
     tasks?: ReturnType<typeof createSingleUserTaskService>;
+    calendarOps?: ReturnType<typeof createInMemoryCalendarOpsStore>;
     enterEditScene?: EnterEditScene;
   } = {},
 ) => {
   const composer = new Composer<BotContext>();
   registerTaskPickerAction(composer, {
     tasks: options.tasks ?? createSingleUserTaskService(),
+    calendarOps: options.calendarOps ?? createInMemoryCalendarOpsStore(),
     enterEditScene: options.enterEditScene ?? createEnterSpy().enterEditScene,
   });
   return composer;
@@ -102,6 +105,23 @@ describe('task picker action (characterization)', () => {
 
     expect(replies).toHaveLength(1);
     expect(replies[0].text).toBe('Remove corresponding Google Calendar Event?');
+  });
+
+  it('keeps the remove operation for the user in the calendar store while it waits for a reply', async () => {
+    storage.seed({
+      uncompleted: [createTask({ name: 'Standup', calendarEventId: 'evt-1' })],
+    });
+    const calendarOps = createInMemoryCalendarOpsStore();
+    const { ctx } = createFakeCtx({
+      callbackData: 'pick_remove_u_0',
+      userId: 42,
+    });
+
+    await runComposer(buildComposer({ calendarOps }), ctx);
+
+    expect(await calendarOps.get(42)).toEqual([
+      { type: 'remove', taskName: 'Standup', calendarEventId: 'evt-1' },
+    ]);
   });
 
   it('opens the edit scene for the picked task', async () => {

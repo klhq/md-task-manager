@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
+import { createInMemoryCalendarOpsStore } from '../services/calendarOpsStore.js';
 import {
   createFakeCtx,
   createRecordingTaskService,
@@ -21,6 +22,7 @@ const { createSingleUserTaskService } = await import(
 // the real queryTasks and an in-memory storage provider.
 const removeCommand = createRemoveCommand({
   tasks: createSingleUserTaskService(),
+  calendarOps: createInMemoryCalendarOpsStore(),
 });
 
 beforeEach(() => storage.reset());
@@ -108,6 +110,20 @@ describe('/remove (characterization)', () => {
     expect(replies[1].options?.reply_markup).toBeDefined();
   });
 
+  it('keeps the remove operation for the user in the calendar store while it waits for a reply', async () => {
+    const { service } = createRecordingTaskService({
+      uncompleted: [createTask({ name: 'Standup', calendarEventId: 'evt-1' })],
+    });
+    const calendarOps = createInMemoryCalendarOpsStore();
+    const { ctx } = createFakeCtx({ text: '/remove Standup', userId: 42 });
+
+    await createRemoveCommand({ tasks: service, calendarOps })(ctx);
+
+    expect(await calendarOps.get(42)).toEqual([
+      { type: 'remove', taskName: 'Standup', calendarEventId: 'evt-1' },
+    ]);
+  });
+
   it('does not offer a calendar prompt when the task has no linked event', async () => {
     storage.seed({ uncompleted: [createTask({ name: 'Buy milk' })] });
     const { ctx, replies } = createFakeCtx({ text: '/remove Buy milk' });
@@ -151,7 +167,10 @@ describe('createRemoveCommand', () => {
     });
     const { ctx } = createFakeCtx({ text: '/remove Buy milk', userId: 42 });
 
-    await createRemoveCommand({ tasks: service })(ctx);
+    await createRemoveCommand({
+      tasks: service,
+      calendarOps: createInMemoryCalendarOpsStore(),
+    })(ctx);
 
     expect(queries).toEqual([42]);
     expect(saves.map((save) => save.userId)).toEqual([42]);
@@ -163,7 +182,10 @@ describe('createRemoveCommand', () => {
     });
     const { ctx } = createFakeCtx({ text: '/remove', userId: 42 });
 
-    await createRemoveCommand({ tasks: service })(ctx);
+    await createRemoveCommand({
+      tasks: service,
+      calendarOps: createInMemoryCalendarOpsStore(),
+    })(ctx);
 
     expect(queries).toEqual([42]);
   });

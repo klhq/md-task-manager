@@ -24,7 +24,13 @@ describe('package exports', () => {
   });
 
   it('exposes only the shared layers, not the app entry points', () => {
-    const allowed = ['./core/', './clients/', './services/', './views/'];
+    const allowed = [
+      './core/',
+      './clients/',
+      './services/',
+      './views/',
+      './testUtils/',
+    ];
     const unexpected = Object.keys(exportsMap ?? {}).filter(
       (key) => !allowed.some((prefix) => key.startsWith(prefix)),
     );

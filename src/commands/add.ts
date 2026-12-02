@@ -3,6 +3,7 @@ import { generateAiTask } from '../clients/ai.js';
 import { Command } from '../core/config.js';
 import type { Task } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
+import type { CalendarOpsStore } from '../services/calendarOpsStore.js';
 import type { TaskService } from '../services/taskService.js';
 import {
   extractArg,
@@ -16,7 +17,13 @@ import {
 } from '../utils/index.js';
 import { getNoTextMessage } from '../views/generalView.js';
 
-export const createAdd = ({ tasks }: { tasks: TaskService }) => {
+export const createAdd = ({
+  tasks,
+  calendarOps,
+}: {
+  tasks: TaskService;
+  calendarOps: CalendarOpsStore;
+}) => {
   // --- Core add logic ---
 
   const processAdd = async (ctx: BotContext, input: string) => {
@@ -61,9 +68,12 @@ export const createAdd = ({ tasks }: { tasks: TaskService }) => {
       await ctx.reply(response, { parse_mode: 'MarkdownV2' });
 
       if (task.date && task.time) {
-        await promptCalendarAction(ctx, 'Add this task to Google Calendar?', [
-          { type: 'add', taskName: task.name },
-        ]);
+        await promptCalendarAction(
+          ctx,
+          'Add this task to Google Calendar?',
+          [{ type: 'add', taskName: task.name }],
+          calendarOps,
+        );
       }
     } catch (error) {
       logAndReplyError(

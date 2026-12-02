@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
+import { createInMemoryCalendarOpsStore } from '../services/calendarOpsStore.js';
 import {
   createFakeCtx,
   createRecordingTaskService,
@@ -14,8 +15,10 @@ const { createSingleUserTaskService } = await import(
   '../services/taskService.js'
 );
 
-const buildScene = (tasks = createSingleUserTaskService()) =>
-  createEditScene({ tasks });
+const buildScene = (
+  tasks = createSingleUserTaskService(),
+  calendarOps = createInMemoryCalendarOpsStore(),
+) => createEditScene({ tasks, calendarOps });
 
 const activeScene = (field?: string, taskIdx = 0) => ({
   editScene: { active: true, taskIdx, field },
@@ -239,6 +242,34 @@ describe('edit scene text input (characterization)', () => {
     expect(replies[1].text).toBe('Update Google Calendar Event?');
   });
 
+  it('keeps the update operation for the user in the calendar store while it waits for a reply', async () => {
+    storage.seed({
+      uncompleted: [
+        createTask({
+          name: 'Standup',
+          description: 'old',
+          calendarEventId: 'evt-1',
+        }),
+      ],
+      metadata: { timezone: 'UTC' },
+    });
+    const calendarOps = createInMemoryCalendarOpsStore();
+    const { ctx } = createFakeCtx({
+      text: 'new text',
+      userId: 42,
+      session: activeScene('description'),
+    });
+
+    await runComposer(
+      buildScene(undefined, calendarOps).editSceneComposer,
+      ctx,
+    );
+
+    expect(await calendarOps.get(42)).toEqual([
+      { type: 'update', taskName: 'Standup', calendarEventId: 'evt-1' },
+    ]);
+  });
+
   it('offers to add the task to the calendar after a time edit gives it a date and time', async () => {
     storage.seed({
       uncompleted: [
@@ -256,6 +287,30 @@ describe('edit scene text input (characterization)', () => {
     expect(replies).toHaveLength(2);
     expect(replies[1].text).toBe('Add this task to Google Calendar?');
   });
+
+  it('keeps the add operation for the user in the calendar store after a time edit', async () => {
+    storage.seed({
+      uncompleted: [
+        createTask({ name: 'Standup', date: '2026-06-16', time: '09:00' }),
+      ],
+      metadata: { timezone: 'UTC' },
+    });
+    const calendarOps = createInMemoryCalendarOpsStore();
+    const { ctx } = createFakeCtx({
+      text: '10:00',
+      userId: 42,
+      session: activeScene('time'),
+    });
+
+    await runComposer(
+      buildScene(undefined, calendarOps).editSceneComposer,
+      ctx,
+    );
+
+    expect(await calendarOps.get(42)).toEqual([
+      { type: 'add', taskName: 'Standup' },
+    ]);
+  });
 });
 
 describe('createEditScene', () => {
@@ -265,7 +320,10 @@ describe('createEditScene', () => {
     });
     const { ctx } = createFakeCtx({ userId: 42 });
 
-    await createEditScene({ tasks: service }).enterEditScene(ctx, 0);
+    await createEditScene({
+      tasks: service,
+      calendarOps: createInMemoryCalendarOpsStore(),
+    }).enterEditScene(ctx, 0);
 
     expect(queries).toEqual([42]);
   });
@@ -282,7 +340,10 @@ describe('createEditScene', () => {
     });
 
     await runComposer(
-      createEditScene({ tasks: service }).editSceneComposer,
+      createEditScene({
+        tasks: service,
+        calendarOps: createInMemoryCalendarOpsStore(),
+      }).editSceneComposer,
       ctx,
     );
 

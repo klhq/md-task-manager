@@ -1,9 +1,5 @@
 import type { Composer } from 'grammy';
-import {
-  type BotContext,
-  clearPendingCalendarOps,
-  getPendingCalendarOps,
-} from '../middlewares/session.js';
+import type { BotContext } from '../middlewares/session.js';
 
 const getCalendarService = async () => {
   const { googleCalendarService } = await import(
@@ -14,18 +10,19 @@ const getCalendarService = async () => {
 
 import logger from '../core/logger.js';
 import type { Task } from '../core/types.js';
+import type { CalendarOpsStore } from '../services/calendarOpsStore.js';
 import type { TaskService } from '../services/taskService.js';
 import { findTaskIdxByName } from '../utils/index.js';
 
 export const registerCalendarAction = (
   composer: Composer<BotContext>,
-  { tasks }: { tasks: TaskService },
+  { tasks, calendarOps }: { tasks: TaskService; calendarOps: CalendarOpsStore },
 ) => {
   composer.callbackQuery(['cal_yes', 'cal_no'], async (ctx) => {
     const action = ctx.match;
     const isYes = action === 'cal_yes';
     const userId = ctx.from!.id;
-    const ops = getPendingCalendarOps(userId);
+    const ops = await calendarOps.get(userId);
 
     await ctx.answerCallbackQuery();
 
@@ -46,7 +43,7 @@ export const registerCalendarAction = (
 
     if (!isYes) {
       await ctx.deleteMessage();
-      clearPendingCalendarOps(userId);
+      await calendarOps.clear(userId);
       return;
     }
 
@@ -159,6 +156,6 @@ export const registerCalendarAction = (
       await ctx.reply('❌ An error occurred.');
     }
 
-    clearPendingCalendarOps(userId);
+    await calendarOps.clear(userId);
   });
 };

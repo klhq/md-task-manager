@@ -1,6 +1,6 @@
 import type { AutoChatActionFlavor } from '@grammyjs/auto-chat-action';
 import { type Context, type SessionFlavor, session } from 'grammy';
-import type { CalendarOpSession, EditableField } from '../core/types.js';
+import type { EditableField } from '../core/types.js';
 
 export type { CalendarOpSession } from '../core/types.js';
 
@@ -28,24 +28,3 @@ export type BotContext = Context &
 export const sessionMiddleware = session<SessionData, BotContext>({
   initial: () => ({}),
 });
-
-// --- Standalone pending calendar ops ---
-
-const pendingCalendarOps = new Map<number, CalendarOpSession[]>();
-
-export const setPendingCalendarOps = (
-  telegramId: number,
-  ops: CalendarOpSession[],
-): void => {
-  pendingCalendarOps.set(telegramId, ops);
-};
-
-export const getPendingCalendarOps = (
-  telegramId: number,
-): CalendarOpSession[] | undefined => {
-  return pendingCalendarOps.get(telegramId);
-};
-
-export const clearPendingCalendarOps = (telegramId: number): void => {
-  pendingCalendarOps.delete(telegramId);
-};

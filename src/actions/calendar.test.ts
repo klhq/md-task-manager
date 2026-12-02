@@ -8,12 +8,8 @@ import {
   mock,
 } from 'bun:test';
 import { Composer } from 'grammy';
-import {
-  type BotContext,
-  clearPendingCalendarOps,
-  getPendingCalendarOps,
-  setPendingCalendarOps,
-} from '../middlewares/session.js';
+import type { BotContext } from '../middlewares/session.js';
+import { createInMemoryCalendarOpsStore } from '../services/calendarOpsStore.js';
 import {
   createFakeCtx,
   createRecordingTaskService,
@@ -40,24 +36,26 @@ const { createSingleUserTaskService } = await import(
   '../services/taskService.js'
 );
 
+const calendarOps = createInMemoryCalendarOpsStore();
+
 const buildComposer = (tasks = createSingleUserTaskService()) => {
   const composer = new Composer<BotContext>();
-  registerCalendarAction(composer, { tasks });
+  registerCalendarAction(composer, { tasks, calendarOps });
   return composer;
 };
 
 const USER = 1;
 
-beforeEach(() => {
+beforeEach(async () => {
   storage.reset();
-  clearPendingCalendarOps(USER);
-  clearPendingCalendarOps(42);
+  await calendarOps.clear(USER);
+  await calendarOps.clear(42);
   calendar.createEvent = async () => 'evt-new';
   calendar.deleteEvent = async () => true;
 });
-afterEach(() => {
-  clearPendingCalendarOps(USER);
-  clearPendingCalendarOps(42);
+afterEach(async () => {
+  await calendarOps.clear(USER);
+  await calendarOps.clear(42);
 });
 afterAll(() => restoreStorageFactory());
 
@@ -75,13 +73,13 @@ describe('calendar action (characterization)', () => {
   });
 
   it('drops the pending operations and the message on No', async () => {
-    setPendingCalendarOps(USER, [{ type: 'add', taskName: 'Standup' }]);
+    await calendarOps.set(USER, [{ type: 'add', taskName: 'Standup' }]);
     const { ctx, deletions } = createFakeCtx({ callbackData: 'cal_no' });
 
     await runComposer(buildComposer(), ctx);
 
     expect(deletions).toHaveLength(1);
-    expect(getPendingCalendarOps(USER)).toBeUndefined();
+    expect(await calendarOps.get(USER)).toBeUndefined();
     expect(storage.saves).toHaveLength(0);
   });
 
@@ -92,7 +90,7 @@ describe('calendar action (characterization)', () => {
       ],
       metadata: { timezone: 'UTC' },
     });
-    setPendingCalendarOps(USER, [{ type: 'add', taskName: 'Standup' }]);
+    await calendarOps.set(USER, [{ type: 'add', taskName: 'Standup' }]);
     const { ctx, replies } = createFakeCtx({ callbackData: 'cal_yes' });
 
     await runComposer(buildComposer(), ctx);
@@ -103,13 +101,13 @@ describe('calendar action (characterization)', () => {
     expect(replies).toEqual([
       { text: '✅ Processed 1 calendar operations.', options: undefined },
     ]);
-    expect(getPendingCalendarOps(USER)).toBeUndefined();
+    expect(await calendarOps.get(USER)).toBeUndefined();
   });
 
   it('counts a failed operation and does not save when none succeeded', async () => {
     calendar.deleteEvent = async () => false;
     storage.seed({ metadata: { timezone: 'UTC' } });
-    setPendingCalendarOps(USER, [
+    await calendarOps.set(USER, [
       { type: 'remove', taskName: 'Standup', calendarEventId: 'evt-1' },
     ]);
     const { ctx, replies } = createFakeCtx({ callbackData: 'cal_yes' });
@@ -127,7 +125,7 @@ describe('calendar action (characterization)', () => {
 
   it('asks for a timezone first and keeps the pending operations', async () => {
     storage.seed({ metadata: {} });
-    setPendingCalendarOps(USER, [{ type: 'add', taskName: 'Standup' }]);
+    await calendarOps.set(USER, [{ type: 'add', taskName: 'Standup' }]);
     const { ctx, replies } = createFakeCtx({ callbackData: 'cal_yes' });
 
     await runComposer(buildComposer(), ctx);
@@ -138,12 +136,12 @@ describe('calendar action (characterization)', () => {
         options: undefined,
       },
     ]);
-    expect(getPendingCalendarOps(USER)).toBeDefined();
+    expect(await calendarOps.get(USER)).toBeDefined();
   });
 
   it('replies with an error message when storage fails', async () => {
     storage.failWith(new Error('storage down'));
-    setPendingCalendarOps(USER, [{ type: 'add', taskName: 'Standup' }]);
+    await calendarOps.set(USER, [{ type: 'add', taskName: 'Standup' }]);
     const { ctx, replies } = createFakeCtx({ callbackData: 'cal_yes' });
 
     await runComposer(buildComposer(), ctx);
@@ -162,7 +160,7 @@ describe('registerCalendarAction', () => {
       ],
       metadata: { timezone: 'UTC' },
     });
-    setPendingCalendarOps(42, [{ type: 'add', taskName: 'Standup' }]);
+    await calendarOps.set(42, [{ type: 'add', taskName: 'Standup' }]);
     const { ctx } = createFakeCtx({ callbackData: 'cal_yes', userId: 42 });
 
     await runComposer(buildComposer(service), ctx);

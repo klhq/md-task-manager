@@ -3,6 +3,7 @@ import { Command } from '../core/config.js';
 import logger from '../core/logger.js';
 import type { TaskTypeToOp } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
+import type { CalendarOpsStore } from '../services/calendarOpsStore.js';
 import type { TaskService } from '../services/taskService.js';
 import {
   extractArg,
@@ -17,7 +18,13 @@ import {
 } from '../views/generalView.js';
 
 export const createRemoveCommand =
-  ({ tasks }: { tasks: TaskService }) =>
+  ({
+    tasks,
+    calendarOps,
+  }: {
+    tasks: TaskService;
+    calendarOps: CalendarOpsStore;
+  }) =>
   async (ctx: BotContext) => {
     if (!ctx.message || !('text' in ctx.message)) {
       return ctx.reply('❌ Please provide a task name to remove');
@@ -81,6 +88,7 @@ export const createRemoveCommand =
           ctx,
           'Remove corresponding Google Calendar Event?',
           [{ type: 'remove', taskName: taskToRemove.name, calendarEventId }],
+          calendarOps,
         );
       }
     } catch (error) {

@@ -1,7 +1,16 @@
-import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { afterEach, describe, expect, it, setSystemTime, test } from 'bun:test';
 
 import type { Task } from '../core/types.js';
-import { getTasksByDay, markTaskCompleted } from './index.js';
+import type { CalendarOpsStore } from '../services/calendarOpsStore.js';
+import { createInMemoryCalendarOpsStore } from '../services/calendarOpsStore.js';
+import { createFakeCtx, createTask } from '../testUtils/fakes.js';
+import {
+  formatTaskListStr,
+  getTasksByDay,
+  logAndReplyError,
+  markTaskCompleted,
+  promptCalendarAction,
+} from './index.js';
 
 // The user's local date differs from the UTC date at both instants, so the
 // assertions only pass when the date is converted to the user's time zone.
@@ -56,5 +65,153 @@ describe('markTaskCompleted logs the time in the user time zone', () => {
     expect(task.log).toMatch(
       /^Completed \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \(undefined\)$/,
     );
+  });
+});
+
+describe('formatTaskListStr', () => {
+  it('prefixes a recurring task with the repeat icon', () => {
+    const line = formatTaskListStr([
+      createTask({ name: 'Gym', recurrenceRule: 'FREQ=WEEKLY;BYDAY=MO' }),
+    ]);
+
+    expect(line).toContain('🔁 *Gym*');
+  });
+
+  it('leaves a one-off task without the repeat icon', () => {
+    const line = formatTaskListStr([createTask({ name: 'Gym' })]);
+
+    expect(line).not.toContain('🔁');
+  });
+
+  it('puts the repeat icon after the status and before the calendar icon', () => {
+    const line = formatTaskListStr(
+      [
+        createTask({
+          name: 'Gym',
+          completed: true,
+          recurrenceRule: 'FREQ=DAILY',
+          calendarEventId: 'evt-1',
+        }),
+      ],
+      true,
+    );
+
+    expect(line).toContain('✅ 🔁 🗓️ *Gym*');
+  });
+
+  it('shows plain tasks with the status and calendar icons', () => {
+    const line = formatTaskListStr(
+      [createTask({ name: 'Standup', calendarEventId: 'evt-1' })],
+      true,
+    );
+
+    expect(line).toContain('⚪ 🗓️ *Standup*');
+  });
+});
+
+describe('logAndReplyError', () => {
+  it('replies with the default message for an ordinary error', () => {
+    const { ctx, replies } = createFakeCtx();
+
+    logAndReplyError(ctx, 'LIST', new Error('boom'));
+
+    expect(replies).toEqual([
+      {
+        text: '❌ Something went wrong. Please try again.',
+        options: undefined,
+      },
+    ]);
+  });
+
+  it('replies with the message the caller gives', () => {
+    const { ctx, replies } = createFakeCtx();
+
+    logAndReplyError(
+      ctx,
+      'LIST',
+      new Error('boom'),
+      '❌ Error fetching tasks.',
+    );
+
+    expect(replies).toEqual([
+      { text: '❌ Error fetching tasks.', options: undefined },
+    ]);
+  });
+
+  it('replies with the default message when the error is not an Error', () => {
+    const { ctx, replies } = createFakeCtx();
+
+    logAndReplyError(ctx, 'LIST', 'boom');
+
+    expect(replies[0].text).toBe('❌ Something went wrong. Please try again.');
+  });
+
+  it('points the user at /start when no storage is configured', () => {
+    const { ctx, replies } = createFakeCtx();
+
+    logAndReplyError(
+      ctx,
+      'LIST',
+      new Error('No storage configured for user 1'),
+      '❌ Error fetching tasks.',
+    );
+
+    expect(replies).toEqual([
+      {
+        text: '📦 No storage connected yet. Use /start to set up your storage provider.',
+        options: undefined,
+      },
+    ]);
+  });
+
+  it('matches the no-storage error regardless of case', () => {
+    const { ctx, replies } = createFakeCtx();
+
+    logAndReplyError(ctx, 'LIST', new Error('NO STORAGE CONFIGURED'));
+
+    expect(replies[0].text).toContain('No storage connected yet');
+  });
+});
+
+describe('promptCalendarAction', () => {
+  it('stores the operations for the user and asks with Yes and No buttons', async () => {
+    const calendarOps = createInMemoryCalendarOpsStore();
+    const { ctx, replies } = createFakeCtx({ userId: 42 });
+
+    await promptCalendarAction(
+      ctx,
+      'Add this task to Google Calendar?',
+      [{ type: 'add', taskName: 'Standup' }],
+      calendarOps,
+    );
+
+    expect(await calendarOps.get(42)).toEqual([
+      { type: 'add', taskName: 'Standup' },
+    ]);
+    expect(replies).toHaveLength(1);
+    expect(replies[0].text).toBe('Add this task to Google Calendar?');
+    expect(replies[0].options?.reply_markup).toBeDefined();
+  });
+
+  it('waits for the store to save before it asks, so a slow store cannot lose the answer', async () => {
+    const events: string[] = [];
+    const slowStore: CalendarOpsStore = {
+      set: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        events.push('stored');
+      },
+      get: async () => undefined,
+      clear: async () => {},
+    };
+    const { ctx } = createFakeCtx();
+    const reply = ctx.reply.bind(ctx);
+    ctx.reply = ((...args: Parameters<typeof reply>) => {
+      events.push('asked');
+      return reply(...args);
+    }) as typeof ctx.reply;
+
+    await promptCalendarAction(ctx, 'Q?', [], slowStore);
+
+    expect(events).toEqual(['stored', 'asked']);
   });
 });

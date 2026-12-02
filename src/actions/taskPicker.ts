@@ -1,6 +1,7 @@
 import { type Composer, InlineKeyboard } from 'grammy';
 import type { Task, TaskData } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
+import type { CalendarOpsStore } from '../services/calendarOpsStore.js';
 import type { TaskService } from '../services/taskService.js';
 import { markTaskCompleted, promptCalendarAction } from '../utils/index.js';
 
@@ -89,9 +90,11 @@ export const registerTaskPickerAction = (
   composer: Composer<BotContext>,
   {
     tasks,
+    calendarOps,
     enterEditScene,
   }: {
     tasks: TaskService;
+    calendarOps: CalendarOpsStore;
     enterEditScene: (ctx: BotContext, taskIdx: number) => Promise<void>;
   },
 ) => {
@@ -152,7 +155,15 @@ export const registerTaskPickerAction = (
       if (command === 'complete') {
         await handleComplete(ctx, tasks, taskData, metadata, task);
       } else if (command === 'remove') {
-        await handleRemove(ctx, tasks, taskData, metadata, taskType, idx, task);
+        await handleRemove(
+          ctx,
+          { tasks, calendarOps },
+          taskData,
+          metadata,
+          taskType,
+          idx,
+          task,
+        );
       } else if (command === 'edit') {
         await ctx.editMessageText(`✏️ Editing: ${task.name}`);
         await enterEditScene(ctx, idx);
@@ -177,7 +188,7 @@ const handleComplete = async (
 
 const handleRemove = async (
   ctx: BotContext,
-  tasks: TaskService,
+  { tasks, calendarOps }: { tasks: TaskService; calendarOps: CalendarOpsStore },
   taskData: TaskData,
   metadata: { timezone?: string },
   taskType: TaskType,
@@ -196,6 +207,7 @@ const handleRemove = async (
       ctx,
       'Remove corresponding Google Calendar Event?',
       [{ type: 'remove', taskName: task.name, calendarEventId }],
+      calendarOps,
     );
   }
 };

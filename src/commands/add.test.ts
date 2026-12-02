@@ -30,6 +30,8 @@ mock.module(AI_MODULE, () => ({
   },
 }));
 
+import { createInMemoryCalendarOpsStore } from '../services/calendarOpsStore.js';
+
 const storage = await installFakeStorage();
 const { createAdd } = await import('./add.js');
 const { createSingleUserTaskService } = await import(
@@ -40,6 +42,7 @@ const { createSingleUserTaskService } = await import(
 // the real queryTasks and an in-memory storage provider.
 const { addCommand, addSceneComposer } = createAdd({
   tasks: createSingleUserTaskService(),
+  calendarOps: createInMemoryCalendarOpsStore(),
 });
 
 const runComposer = async (
@@ -281,7 +284,10 @@ describe('createAdd', () => {
     });
     const { ctx } = createFakeCtx({ text: '/add Buy milk', userId: 42 });
 
-    await createAdd({ tasks: service }).addCommand(ctx);
+    await createAdd({
+      tasks: service,
+      calendarOps: createInMemoryCalendarOpsStore(),
+    }).addCommand(ctx);
 
     expect(queries).toEqual([42]);
     expect(saves.map((save) => save.userId)).toEqual([42]);
@@ -297,9 +303,37 @@ describe('createAdd', () => {
       session: { awaitingAdd: true },
     });
 
-    await runComposer(createAdd({ tasks: service }).addSceneComposer, ctx);
+    await runComposer(
+      createAdd({
+        tasks: service,
+        calendarOps: createInMemoryCalendarOpsStore(),
+      }).addSceneComposer,
+      ctx,
+    );
 
     expect(queries).toEqual([42]);
     expect(saves.map((save) => save.userId)).toEqual([42]);
+  });
+
+  it('keeps the add operation for the user in the calendar store while it waits for a reply', async () => {
+    aiResult = async () => ({
+      name: 'Dentist',
+      date: '2026-06-16',
+      time: '10:00',
+    });
+    const { service } = createRecordingTaskService({
+      metadata: { timezone: 'UTC' },
+    });
+    const calendarOps = createInMemoryCalendarOpsStore();
+    const { ctx } = createFakeCtx({
+      text: '/add Dentist tomorrow',
+      userId: 42,
+    });
+
+    await createAdd({ tasks: service, calendarOps }).addCommand(ctx);
+
+    expect(await calendarOps.get(42)).toEqual([
+      { type: 'add', taskName: 'Dentist' },
+    ]);
   });
 });

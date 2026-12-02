@@ -15,7 +15,7 @@ import { createSortCommand } from './commands/sort.js';
 import { createTimezoneCommands } from './commands/timezone.js';
 import { createTodayCommand } from './commands/today.js';
 import { whatsnewCommand } from './commands/whatsnew.js';
-import { tasks } from './container.js';
+import { calendarOps, tasks } from './container.js';
 import { Command, IS_PROD } from './core/config.js';
 import logger from './core/logger.js';
 import { allowlist } from './middlewares/allowlist.js';
@@ -50,9 +50,12 @@ const infoComposer = new Composer<BotContext>();
 infoComposer.command(Command.ABOUT, aboutCommand);
 infoComposer.command(Command.WHATSNEW, whatsnewCommand);
 
-const { addCommand, addSceneComposer } = createAdd({ tasks });
+const { addCommand, addSceneComposer } = createAdd({ tasks, calendarOps });
 const editCommand = createEditCommand({ tasks });
-const { editSceneComposer, enterEditScene } = createEditScene({ tasks });
+const { editSceneComposer, enterEditScene } = createEditScene({
+  tasks,
+  calendarOps,
+});
 const { applyTimezone, myTimezoneCommand, setTimezoneCommand } =
   createTimezoneCommands({ tasks });
 
@@ -67,7 +70,7 @@ opComposer.command(Command.ADD, addCommand);
 opComposer.command(Command.LIST, createListCommand({ tasks }));
 opComposer.command(Command.COMPLETE, createCompleteCommand({ tasks }));
 opComposer.command(Command.EDIT, (ctx) => editCommand(ctx, enterEditScene));
-opComposer.command(Command.REMOVE, createRemoveCommand({ tasks }));
+opComposer.command(Command.REMOVE, createRemoveCommand({ tasks, calendarOps }));
 opComposer.command(
   Command.CLEARCOMPLETED,
   createClearCompletedCommand({ tasks }),
@@ -80,8 +83,12 @@ opComposer.command(Command.SEARCH, createSearchCommand({ tasks }));
 
 // Actions registered on opComposer (behind allowlist)
 registerSortAction(opComposer, { tasks });
-registerCalendarAction(opComposer, { tasks });
-registerTaskPickerAction(opComposer, { tasks, enterEditScene });
+registerCalendarAction(opComposer, { tasks, calendarOps });
+registerTaskPickerAction(opComposer, {
+  tasks,
+  calendarOps,
+  enterEditScene,
+});
 
 opComposer.callbackQuery(/^tz_(.+)$/, async (ctx) => {
   const value = ctx.match[1];

@@ -4,6 +4,7 @@ import { Command, EDITABLE_FIELDS } from '../core/config.js';
 import logger from '../core/logger.js';
 import type { EditableField, Priority, Task } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
+import type { CalendarOpsStore } from '../services/calendarOpsStore.js';
 import type { TaskService } from '../services/taskService.js';
 import {
   escapeMarkdownV2,
@@ -51,7 +52,13 @@ const generateEditKeyboard = (task: Task) => {
   return keyboard;
 };
 
-export const createEditScene = ({ tasks }: { tasks: TaskService }) => {
+export const createEditScene = ({
+  tasks,
+  calendarOps,
+}: {
+  tasks: TaskService;
+  calendarOps: CalendarOpsStore;
+}) => {
   const editSceneComposer = new Composer<BotContext>();
 
   const enterEditScene = async (ctx: BotContext, taskIdx: number) => {
@@ -175,13 +182,18 @@ export const createEditScene = ({ tasks }: { tasks: TaskService }) => {
             fieldToUpdate,
           )
         ) {
-          await promptCalendarAction(ctx, 'Update Google Calendar Event?', [
-            {
-              type: 'update',
-              taskName: updatedTask.name,
-              calendarEventId: oldTask.calendarEventId,
-            },
-          ]);
+          await promptCalendarAction(
+            ctx,
+            'Update Google Calendar Event?',
+            [
+              {
+                type: 'update',
+                taskName: updatedTask.name,
+                calendarEventId: oldTask.calendarEventId,
+              },
+            ],
+            calendarOps,
+          );
         }
       } else {
         if (
@@ -189,9 +201,12 @@ export const createEditScene = ({ tasks }: { tasks: TaskService }) => {
           updatedTask.date &&
           updatedTask.time
         ) {
-          await promptCalendarAction(ctx, 'Add this task to Google Calendar?', [
-            { type: 'add', taskName: updatedTask.name },
-          ]);
+          await promptCalendarAction(
+            ctx,
+            'Add this task to Google Calendar?',
+            [{ type: 'add', taskName: updatedTask.name }],
+            calendarOps,
+          );
         }
       }
     } catch (error) {

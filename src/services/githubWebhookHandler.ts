@@ -7,11 +7,9 @@ import type {
   GitHubCommit,
   GitHubPushPayload,
 } from '../core/types.js';
-import {
-  type BotContext,
-  setPendingCalendarOps,
-} from '../middlewares/session.js';
+import type { BotContext } from '../middlewares/session.js';
 import { formatGitHubSyncMessage } from '../views/syncView.js';
+import type { CalendarOpsStore } from './calendarOpsStore.js';
 import { filterExternalCommits } from './commitFilter.js';
 import { analyzeTaskDiff, hasChanges } from './diffAnalyzer.js';
 import { parseMarkdown } from './markdownParser.js';
@@ -19,6 +17,7 @@ import { parseMarkdown } from './markdownParser.js';
 export const handleGitHubWebhook = async (
   payload: GitHubPushPayload,
   bot: Bot<BotContext>,
+  calendarOps: CalendarOpsStore,
 ): Promise<void> => {
   // 1. Filter external commits
   const externalCommits = filterExternalCommits(payload.commits);
@@ -146,7 +145,7 @@ export const handleGitHubWebhook = async (
 
       if (ALLOWED_USERS.length > 0) {
         if (calendarUpdates.length > 0) {
-          setPendingCalendarOps(ALLOWED_USERS[0], calendarUpdates);
+          await calendarOps.set(ALLOWED_USERS[0], calendarUpdates);
 
           await bot.api.sendMessage(ALLOWED_USERS[0], message, {
             parse_mode: 'MarkdownV2',

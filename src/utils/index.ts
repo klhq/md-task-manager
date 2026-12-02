@@ -3,10 +3,8 @@ import { InlineKeyboard } from 'grammy';
 import { Command } from '../core/config.js';
 import logger from '../core/logger.js';
 import type { CalendarOpSession, Task } from '../core/types.js';
-import {
-  type BotContext,
-  setPendingCalendarOps,
-} from '../middlewares/session.js';
+import type { BotContext } from '../middlewares/session.js';
+import type { CalendarOpsStore } from '../services/calendarOpsStore.js';
 
 // Extract argument from command text
 export const extractArg = (text: string, command: string) =>
@@ -127,6 +125,7 @@ export const formatOperatedTaskStr = (
 const formatTaskItemStr = (task: Task, showStatus = false): string => {
   const escapedName = escapeMarkdownV2(task.name);
   const status = showStatus ? (task.completed ? '✅ ' : '⚪ ') : '';
+  const recurringIcon = task.recurrenceRule ? '🔁 ' : '';
   const calendarIcon = task.calendarEventId ? '🗓️ ' : '';
   const date = task.date ? ` \\(${escapeMarkdownV2(task.date)}\\)` : '';
   const timeRange =
@@ -138,7 +137,7 @@ const formatTaskItemStr = (task: Task, showStatus = false): string => {
       ? ` ${task.tags.map((t) => `\\#${escapeMarkdownV2(t)}`).join(' ')}`
       : '';
 
-  let line = `${status}${calendarIcon}*${escapedName}*${date}${timeRange}${tags}`;
+  let line = `${status}${recurringIcon}${calendarIcon}*${escapedName}*${date}${timeRange}${tags}`;
 
   if (task.description) {
     line += `\n> _${escapeMarkdownV2(task.description)}_`;
@@ -273,10 +272,13 @@ export const promptCalendarAction = async (
   ctx: BotContext,
   message: string,
   ops: CalendarOpSession[],
+  calendarOps: CalendarOpsStore,
 ) => {
-  setPendingCalendarOps(ctx.from!.id, ops);
+  await calendarOps.set(ctx.from!.id, ops);
   await ctx.reply(message, { reply_markup: calendarKeyboard });
 };
+
+const NO_STORAGE_PATTERN = /no storage configured/i;
 
 export const logAndReplyError = (
   ctx: BotContext,
@@ -284,6 +286,15 @@ export const logAndReplyError = (
   error: unknown,
   message = '❌ Something went wrong. Please try again.',
 ) => {
+  const errMsg = error instanceof Error ? error.message : '';
+
+  if (NO_STORAGE_PATTERN.test(errMsg)) {
+    ctx.reply(
+      '📦 No storage connected yet. Use /start to set up your storage provider.',
+    );
+    return;
+  }
+
   logger.errorWithContext({ userId: ctx.from?.id, op, error });
   ctx.reply(message);
 };
