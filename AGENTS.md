@@ -27,17 +27,20 @@ bun install
 | `bun run dev`       | Start local dev server with hot-reload | Uses `bun --watch`. Best for active development. |
 | `bun run build`     | Type-check the project                 | Uses `tsc --noEmit`. No output emitted.        |
 | `bun run start`     | Run the app directly                   | Runs `bun run src/app.ts`.                     |
-| `bun run lint`      | Run ESLint                             | Checks for code quality issues.                |
-| `bun run lint:fix`  | Fix ESLint errors                      | Automatically fixes fixable issues.            |
-| `bun run format`    | Run Prettier                           | Formats all source files.                      |
+| `bun run test`      | Run the test suite                     | Uses `bun test`.                               |
+| `bun run lint`      | Run Biome                              | Checks for code quality issues.                |
+| `bun run lint:fix`  | Fix Biome errors                       | Automatically fixes fixable issues.            |
+| `bun run format`    | Format with Biome                      | Formats all source files.                      |
 
 ### Testing
 
-**Status**: No automated test suite exists currently.
+**Status**: Automated tests run with `bun test`. Test files sit next to the code as `*.test.ts`.
 
-- **Verification**: Relies on `bun run lint`, `bun run build`, and manual verification via `bun run dev`.
-- **Single Test**: If tests are added in the future, use `bun test <file>`.
-- **Agent Action**: When refactoring, ensure `bun run build` passes.
+- **Verification**: Run `bun test`, `bun run lint` and `bun run build`.
+- **Single Test**: `bun test src/commands/list.test.ts`.
+- **Fakes**: `src/testUtils/fakes.ts` has a fake grammY context, a fake storage provider and a recording `TaskService`. Command tests run the real command, `TaskService` and `queryTasks` on top of the fake storage.
+- **Module mocks**: `mock.module` stays active after the test file that calls it. Restore the real module in `afterAll`.
+- **Agent Action**: Write the test first, make sure it fails for the reason you expect, and check each new test by breaking the code it protects.
 
 ## 4. Code Standards & Style
 
@@ -88,6 +91,16 @@ src/
 └── views/          # Presentation Layer (Response Formatting)
 ```
 
+### Services are injected
+
+Commands, actions and scenes are factories that take the services they use, for example `createListCommand({ tasks })` and `createRemoveCommand({ tasks, calendarOps })`. `src/container.ts` builds the services once and `src/bot.ts` passes them in. Do not import `queryTasks` or `saveTasks` from a command.
+
+- `TaskService` (`services/taskService.ts`): `query(userId)` and `save(userId, tasks, metadata, options?)`. `createSingleUserTaskService()` ignores `userId`, because this bot has one owner.
+- `CalendarOpsStore` (`services/calendarOpsStore.ts`): the calendar operations waiting for the user to confirm.
+- `UndoStore` (`services/undoStore.ts`) and `createUndoTaskService` (`services/undoTaskService.ts`): before each save the decorator keeps the state it replaces, and `/undo` restores it. The in-memory store keeps one snapshot per user for 300 seconds.
+
+A package `exports` map in `package.json` lets other code import `core`, `clients`, `services`, `views`, `commands`, `actions`, `scenes` and `testUtils` by name. `src/exports.test.ts` checks it.
+
 ### Key Components
 
 - **Views**: Located in `src/views/`. Contains pure functions that return formatted strings (MarkdownV2).
@@ -107,8 +120,8 @@ src/
     - If moving files, update imports using `sed` or `ast-grep`.
     - Ensure file naming follows `camelCase`.
 4.  **New Features**:
-    - Add new commands to `src/commands/`.
-    - Register them in `src/app.ts`.
+    - Add new commands to `src/commands/` as a factory that takes its services.
+    - Register them in `src/bot.ts` with the services from `src/container.ts`.
     - Add localized strings to `src/views/`.
 5.  **Documentation**:
     - Update `README.md` if environment variables change.

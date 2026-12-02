@@ -138,6 +138,9 @@ Instead of `GOOGLE_CALENDAR_CREDENTIALS_PATH`, set:
 | `/remove` | Remove a task (inline picker or `/remove Task Name`) |
 | `/sort` | Sort by priority or time |
 | `/clearcompleted` | Clear all completed tasks |
+| `/undo` | Undo your last change to the task list |
+
+`/undo` goes back one step, and only within 5 minutes of the change. The previous state is kept in memory, so on serverless platforms such as Vercel it can be lost when the function instance is recycled. `/undo` then replies that there is nothing to undo.
 
 ### Settings
 | Command | Description |

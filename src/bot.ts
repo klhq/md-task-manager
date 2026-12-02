@@ -14,8 +14,9 @@ import { createSearchCommand } from './commands/search.js';
 import { createSortCommand } from './commands/sort.js';
 import { createTimezoneCommands } from './commands/timezone.js';
 import { createTodayCommand } from './commands/today.js';
+import { createUndoCommand } from './commands/undo.js';
 import { whatsnewCommand } from './commands/whatsnew.js';
-import { calendarOps, tasks } from './container.js';
+import { calendarOps, tasks, undo } from './container.js';
 import { Command, IS_PROD } from './core/config.js';
 import logger from './core/logger.js';
 import { allowlist } from './middlewares/allowlist.js';
@@ -80,6 +81,7 @@ opComposer.command(Command.MYTIMEZONE, myTimezoneCommand);
 opComposer.command(Command.TODAY, createTodayCommand({ tasks }));
 opComposer.command(Command.SORT, createSortCommand({ tasks }));
 opComposer.command(Command.SEARCH, createSearchCommand({ tasks }));
+opComposer.command(Command.UNDO, createUndoCommand({ tasks, undo }));
 
 // Actions registered on opComposer (behind allowlist)
 registerSortAction(opComposer, { tasks });

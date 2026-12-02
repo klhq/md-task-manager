@@ -2,9 +2,19 @@ import type { Metadata, TaskData } from '../core/types.js';
 import { queryTasks } from './queryTasks.js';
 import { saveTasks } from './saveTasks.js';
 
+export interface SaveOptions {
+  /** Set by the undo itself, so that undoing does not record a new snapshot. */
+  skipUndo?: boolean;
+}
+
 export interface TaskService {
   query(userId: number): Promise<{ metadata: Metadata; taskData: TaskData }>;
-  save(userId: number, tasks: TaskData, metadata: Metadata): Promise<boolean>;
+  save(
+    userId: number,
+    tasks: TaskData,
+    metadata: Metadata,
+    options?: SaveOptions,
+  ): Promise<boolean>;
 }
 
 /**

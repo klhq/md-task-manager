@@ -3,7 +3,7 @@ import type { Composer } from 'grammy';
 import type { Metadata, Task, TaskData } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
 import type { IStorageProvider } from '../services/storage/types.js';
-import type { TaskService } from '../services/taskService.js';
+import type { SaveOptions, TaskService } from '../services/taskService.js';
 
 export interface FakeReply {
   text: string;
@@ -183,6 +183,7 @@ interface RecordedSave {
   userId: number;
   taskData: TaskData;
   metadata: Metadata;
+  options?: SaveOptions;
 }
 
 /**
@@ -207,8 +208,8 @@ export const createRecordingTaskService = (
       queries.push(userId);
       return structuredClone(state);
     },
-    save: async (userId, taskData, metadata) => {
-      saves.push(structuredClone({ userId, taskData, metadata }));
+    save: async (userId, taskData, metadata, options) => {
+      saves.push(structuredClone({ userId, taskData, metadata, options }));
       state = structuredClone({ taskData, metadata });
       return true;
     },
