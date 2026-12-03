@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { Priority, type Task } from '../../core/types.js';
-import {
-  buildSheetRowFromTask,
-  GoogleSheetsStorageProvider,
-  parseSheetRowToTask,
-} from './GoogleSheetsStorageProvider.js';
+import type { Task } from '../../core/types.js';
+import { createFakeSheetsApi } from '../../testUtils/fakeSheetsApi.js';
+import { GoogleSheetsStorageProvider } from './GoogleSheetsStorageProvider.js';
 
 const ID = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms';
 const EMAIL = 'bot@project.iam.gserviceaccount.com';
@@ -31,50 +28,7 @@ const task = (overrides: Partial<Task> = {}): Task => ({
   ...overrides,
 });
 
-// A small fake of the Sheets values API: it answers the A1-style ranges the
-// provider uses and returns booleans as TRUE and FALSE, as Sheets does.
-let rows: string[][];
-let requests: string[];
-let failWith: number | null;
-const originalFetch = globalThis.fetch;
-
-const installFakeSheets = () => {
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    requests.push(url);
-    if (failWith) return new Response('{}', { status: failWith });
-
-    const decoded = decodeURIComponent(url);
-    const range = decoded
-      .split('/values/')[1]
-      .split('?')[0]
-      .replace(':clear', '')
-      .replace(/^'.*'!/, '');
-    const match = range.match(/^A(\d+):L(\d*)$/) as RegExpMatchArray;
-    const first = Number(match[1]) - 1;
-    const last = match[2] ? Number(match[2]) : Number.POSITIVE_INFINITY;
-    const method = init?.method ?? 'GET';
-
-    if (method === 'PUT') {
-      const values = JSON.parse(String(init?.body)).values as unknown[][];
-      values.forEach((row, i) => {
-        rows[first + i] = row.map((cell) =>
-          typeof cell === 'boolean' ? String(cell).toUpperCase() : String(cell),
-        );
-      });
-      return Response.json({});
-    }
-    if (method === 'POST') {
-      for (let i = first; i < Math.min(rows.length, last); i++) rows[i] = [];
-      return Response.json({});
-    }
-    const slice = rows.slice(first, Math.min(rows.length, last));
-    while (slice.length && slice[slice.length - 1].every((c) => c === '')) {
-      slice.pop();
-    }
-    return Response.json(slice.length ? { values: slice } : {});
-  }) as typeof fetch;
-};
+const sheet = createFakeSheetsApi();
 
 const makeProvider = (sheetName?: string) =>
   new GoogleSheetsStorageProvider({
@@ -96,87 +50,18 @@ const failure = async (promise: Promise<unknown>): Promise<Error> => {
 const originalEnv = { ...process.env };
 
 beforeEach(() => {
-  rows = [];
-  requests = [];
-  failWith = null;
   delete process.env.TIMEZONE;
-  installFakeSheets();
+  sheet.install();
 });
 
 afterEach(() => {
-  globalThis.fetch = originalFetch;
+  sheet.restore();
   process.env = { ...originalEnv };
-});
-
-describe('row format', () => {
-  it('reads a sheet laid out the way the pro bot writes it', () => {
-    // The row below is what the pro bot's provider writes for this task.
-    const proRow = [
-      'FALSE',
-      'Dentist',
-      '2026-12-10',
-      '09:30',
-      '1:00',
-      'high',
-      'health, family',
-      'Bring the card',
-      'https://clinic.example',
-      'evt1',
-      'logged',
-      'FREQ=WEEKLY;BYDAY=TH',
-    ];
-    const index: Record<string, number> = {};
-    HEADER.forEach((h, i) => {
-      index[h.toLowerCase()] = i;
-    });
-
-    expect(parseSheetRowToTask(proRow, index)).toEqual({
-      name: 'Dentist',
-      completed: false,
-      date: '2026-12-10',
-      time: '09:30',
-      duration: '1:00',
-      priority: Priority.HIGH,
-      tags: ['health', 'family'],
-      description: 'Bring the card',
-      link: 'https://clinic.example',
-      calendarEventId: 'evt1',
-      log: 'logged',
-      recurrenceRule: 'FREQ=WEEKLY;BYDAY=TH',
-    });
-  });
-
-  it('writes the twelve columns in the pro bot order', () => {
-    const row = buildSheetRowFromTask(
-      task({
-        date: '2026-12-10',
-        tags: ['a', 'b'],
-        calendarEventId: 'evt1',
-        recurrenceRule: 'FREQ=DAILY',
-      }),
-      true,
-    );
-
-    expect(row).toEqual([
-      true,
-      'Write report',
-      '2026-12-10',
-      '',
-      '',
-      '',
-      'a, b',
-      '',
-      '',
-      'evt1',
-      '',
-      'FREQ=DAILY',
-    ]);
-  });
 });
 
 describe('queryTasks', () => {
   it('finds columns by header name, whatever their order', async () => {
-    rows = [
+    sheet.rows = [
       ['Date', 'Task', 'Completed'],
       ['2026-12-10', 'Reordered', 'FALSE'],
     ];
@@ -189,7 +74,7 @@ describe('queryTasks', () => {
   });
 
   it('falls back to the standard positions when the header has no Task column', async () => {
-    rows = [
+    sheet.rows = [
       ['x', 'y'],
       ['FALSE', 'By position'],
     ];
@@ -200,7 +85,7 @@ describe('queryTasks', () => {
   });
 
   it('splits completed from uncompleted and skips empty rows', async () => {
-    rows = [HEADER, ['FALSE', 'Open one'], [], ['TRUE', 'Done one']];
+    sheet.rows = [HEADER, ['FALSE', 'Open one'], [], ['TRUE', 'Done one']];
 
     const { taskData } = await makeProvider().queryTasks();
 
@@ -216,7 +101,7 @@ describe('queryTasks', () => {
 
   it('gives the timezone from TIMEZONE, the sorted tags of open tasks and a sync time', async () => {
     process.env.TIMEZONE = 'Asia/Taipei';
-    rows = [
+    sheet.rows = [
       HEADER,
       ['FALSE', 'A', '', '', '', '', 'zeta, alpha'],
       ['TRUE', 'B', '', '', '', '', 'hidden'],
@@ -238,11 +123,11 @@ describe('queryTasks', () => {
   });
 
   it('reads the named tab when a sheet name is set', async () => {
-    rows = [HEADER, ['FALSE', 'In tab']];
+    sheet.rows = [HEADER, ['FALSE', 'In tab']];
 
     await makeProvider('My Tab').queryTasks();
 
-    expect(decodeURIComponent(requests[0])).toContain("'My Tab'!A1:L");
+    expect(decodeURIComponent(sheet.requests[0])).toContain("'My Tab'!A1:L");
   });
 });
 
@@ -258,10 +143,10 @@ describe('saveTasks', () => {
       { ...metadata },
     );
 
-    expect(rows[0]).toEqual(HEADER);
-    expect(rows[1][1]).toBe('Open');
-    expect(rows[2][1]).toBe('Done');
-    expect(rows[2][0]).toBe('TRUE');
+    expect(sheet.rows[0]).toEqual(HEADER);
+    expect(sheet.rows[1][1]).toBe('Open');
+    expect(sheet.rows[2][1]).toBe('Done');
+    expect(sheet.rows[2][0]).toBe('TRUE');
   });
 
   it('puts a task by its completed flag, not by the list it sits in', async () => {
@@ -273,11 +158,16 @@ describe('saveTasks', () => {
       { ...metadata },
     );
 
-    expect(rows[1][0]).toBe('TRUE');
+    expect(sheet.rows[1][0]).toBe('TRUE');
   });
 
   it('clears the rows an earlier, longer list left below', async () => {
-    rows = [HEADER, ['FALSE', 'old 1'], ['FALSE', 'old 2'], ['FALSE', 'old 3']];
+    sheet.rows = [
+      HEADER,
+      ['FALSE', 'old 1'],
+      ['FALSE', 'old 2'],
+      ['FALSE', 'old 3'],
+    ];
 
     await makeProvider().saveTasks(
       { uncompleted: [task({ name: 'only' })], completed: [] },
@@ -318,7 +208,7 @@ describe('saveTasks', () => {
     await expect(
       makeProvider().saveTasks({ uncompleted: [], completed: [] }, {}),
     ).rejects.toThrow('timezone');
-    expect(requests).toEqual([]);
+    expect(sheet.requests).toEqual([]);
   });
 
   it('refuses to save an invalid task', async () => {
@@ -328,7 +218,7 @@ describe('saveTasks', () => {
         { ...metadata },
       ),
     ).rejects.toThrow('invalid');
-    expect(requests).toEqual([]);
+    expect(sheet.requests).toEqual([]);
   });
 });
 
@@ -336,23 +226,23 @@ describe('initTasks', () => {
   it('writes the header row into an empty sheet', async () => {
     await makeProvider().initTasks();
 
-    expect(rows[0]).toEqual(HEADER);
+    expect(sheet.rows[0]).toEqual(HEADER);
   });
 
   it('never overwrites a first row that already has content', async () => {
-    rows = [['keep-me'], ['sample']];
+    sheet.rows = [['keep-me'], ['sample']];
 
     await makeProvider().initTasks();
 
-    expect(rows[0]).toEqual(['keep-me']);
-    expect(rows[1]).toEqual(['sample']);
+    expect(sheet.rows[0]).toEqual(['keep-me']);
+    expect(sheet.rows[1]).toEqual(['sample']);
   });
 });
 
 describe('when Google refuses access', () => {
   for (const status of [403, 404]) {
     it(`tells the owner to share the sheet with the service account (${status})`, async () => {
-      failWith = status;
+      sheet.failWith = status;
 
       const error = await failure(makeProvider().queryTasks());
 
@@ -362,7 +252,7 @@ describe('when Google refuses access', () => {
   }
 
   it('keeps other errors as they are', async () => {
-    failWith = 500;
+    sheet.failWith = 500;
 
     const error = await failure(makeProvider().queryTasks());
 
