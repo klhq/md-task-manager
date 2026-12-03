@@ -1,4 +1,9 @@
-import { fetchFileContent, saveFileContent } from '../../clients/github.js';
+import { getGitHubFileAccess } from '../../clients/github.js';
+import {
+  fetchFileContent,
+  type GitHubFileAccess,
+  saveFileContent,
+} from '../../clients/githubFile.js';
 import { getInitialContent } from '../../core/config.js';
 import logger from '../../core/logger.js';
 import type { Metadata, TaskData } from '../../core/types.js';
@@ -10,10 +15,20 @@ import {
 import type { IStorageProvider } from './types.js';
 
 export class GitHubStorageProvider implements IStorageProvider {
+  /**
+   * The file to use. Without one, the file in FILE_PATH is looked up when it is
+   * first needed, so a missing FILE_PATH fails where it always did.
+   */
+  constructor(private readonly access?: GitHubFileAccess) {}
+
+  private fileAccess(): GitHubFileAccess {
+    return this.access ?? getGitHubFileAccess();
+  }
+
   async queryTasks(): Promise<{ metadata: Metadata; taskData: TaskData }> {
     let content: string;
     try {
-      content = await fetchFileContent();
+      content = await fetchFileContent(this.fileAccess());
     } catch (error) {
       if (
         error instanceof Error &&
@@ -61,13 +76,13 @@ export class GitHubStorageProvider implements IStorageProvider {
     metadata.last_synced = now.toISOString();
     const content = serializeTaskMarkdown(tasks, metadata);
     const commitMessage = `[bot] update - ${now.toISOString()}`;
-    return saveFileContent(content, commitMessage);
+    return saveFileContent(this.fileAccess(), content, commitMessage);
   }
 
   async initTasks(): Promise<string> {
     const content = getInitialContent(new Date());
     try {
-      await saveFileContent(content, '[bot] init');
+      await saveFileContent(this.fileAccess(), content, '[bot] init');
       logger.infoWithContext({
         op: 'INIT_TASKS_FILE',
         message: 'Created initial tasks file on GitHub',
