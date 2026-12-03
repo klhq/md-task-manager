@@ -26,6 +26,7 @@ bun install
 | :------------------ | :------------------------------------- | :--------------------------------------------- |
 | `bun run dev`       | Start local dev server with hot-reload | Uses `bun --watch`. Best for active development. |
 | `bun run build`     | Type-check the project                 | Uses `tsc --noEmit`. No output emitted.        |
+| `bun run build:dist` | Compile `src` to `dist`               | Uses `tsconfig.build.json`. Node loads these files. |
 | `bun run start`     | Run the app directly                   | Runs `bun run src/app.ts`.                     |
 | `bun run test`      | Run the test suite                     | Uses `bun test`.                               |
 | `bun run lint`      | Run Biome                              | Checks for code quality issues.                |
@@ -102,7 +103,7 @@ Commands, actions and scenes are factories that take the services they use, for 
 - Hooks that only another bot needs are optional factory arguments: `recordCompletion` on `createCompleteCommand` and `onTimezoneSet` on `createTimezoneCommands`. This bot passes none.
 - `UndoStore` (`services/undoStore.ts`) and `createUndoTaskService` (`services/undoTaskService.ts`): before each save the decorator keeps the state it replaces, and `/undo` restores it. The in-memory store keeps one snapshot per user for 300 seconds.
 
-A package `exports` map in `package.json` lets other code import `core`, `clients`, `services`, `views`, `commands`, `actions`, `scenes`, `routes` and `testUtils` by name. Test files are excluded (`./<dir>/*.test` is `null`). `src/exports.test.ts` checks it.
+A package `exports` map in `package.json` lets other code import `core`, `clients`, `services`, `views`, `commands`, `actions`, `scenes`, `routes` and `testUtils` by name. Test files are excluded (`./<dir>/*.test` is `null`). Each entry names the `.ts` source for `types` and `bun`, and the compiled file under `dist/` for `default`, which is what Node follows. Run `bun run build:dist` before importing a package entry from Node. `src/exports.test.ts` checks it.
 
 ### Key Components
 
