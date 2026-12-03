@@ -92,13 +92,12 @@
     "@ai-sdk/anthropic": "^4.0.113",
     "@ai-sdk/google": "^4.0.130",
     "@ai-sdk/openai": "^4.0.128",
-    "@googleapis/calendar": "^14.3.0",
+    "@googleapis/calendar": "^20.2.0",
     "@grammyjs/auto-chat-action": "^0.1.1",
-    "@hono/node-server": "^1.19.19",
     "@octokit/rest": "^22.0.1",
     "ai": "^7.0.188",
     "date-fns-tz": "^3.2.0",
-    "google-auth-library": "^10.9.1",
+    "google-auth-library": "^11.3.4",
     "grammy": "^1.48.0",
     "hono": "^4.13.23",
     "rrule": "^2.8.1",
@@ -109,8 +108,5 @@
     "@types/node": "^24.19.4",
     "bun-types": "latest",
     "typescript": "5.4.5"
-  },
-  "overrides": {
-    "google-auth-library": "^10.9.1"
   }
 }
