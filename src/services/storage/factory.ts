@@ -8,7 +8,7 @@ import {
 } from '../../clients/googleSheets.js';
 import { GitHubStorageProvider } from './GitHubStorageProvider.js';
 import { GoogleSheetsTaskStore } from './GoogleSheetsStorageProvider.js';
-import { NotionStorageProvider } from './NotionStorageProvider.js';
+import { NotionTaskStore } from './NotionStorageProvider.js';
 import type { IStorageProvider } from './types.js';
 
 let cachedProvider: IStorageProvider | null = null;
@@ -30,7 +30,7 @@ export const getStorageProvider = (): IStorageProvider => {
       );
     }
 
-    cachedProvider = new NotionStorageProvider({
+    cachedProvider = new NotionTaskStore({
       databaseId,
       accessToken,
     });

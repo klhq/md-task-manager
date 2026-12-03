@@ -1,9 +1,12 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import type { NotionPageResponse } from '../../clients/notion.js';
+import logger from '../../core/logger.js';
 import { Priority, type Task } from '../../core/types.js';
+import type { MetadataStore } from './metadataStore.js';
 import {
   buildNotionProperties,
-  NotionStorageProvider,
+  type NotionStoreParams,
+  NotionTaskStore,
   parseNotionPageToTask,
 } from './NotionStorageProvider.js';
 
@@ -79,7 +82,7 @@ describe('NotionStorageProvider helpers (OSS)', () => {
   });
 });
 
-describe('NotionStorageProvider (OSS)', () => {
+describe('NotionTaskStore (OSS)', () => {
   const realFetch = globalThis.fetch;
   const realTimezone = process.env.TIMEZONE;
   let urls: string[] = [];
@@ -98,7 +101,7 @@ describe('NotionStorageProvider (OSS)', () => {
         status: 200,
       });
     }) as typeof fetch;
-    return new NotionStorageProvider({
+    return new NotionTaskStore({
       databaseId: '2e37f6a9e14a4c4983056024982a5c10',
       accessToken: 'ntn_test_token',
     });
@@ -161,5 +164,292 @@ describe('NotionStorageProvider (OSS)', () => {
       provider.saveTasks({ uncompleted: [], completed: [] }, {}),
     ).rejects.toThrow('User timezone is not set in metadata.');
     expect(urls).toEqual([]);
+  });
+});
+
+const DB = '2e37f6a9e14a4c4983056024982a5c10';
+
+type Schema = Record<string, { type: string }>;
+
+/** A fake Notion API. It keeps the requests, in order, with their bodies. */
+const fakeNotion = ({
+  schema = { 'Task Name': { type: 'title' } },
+  pages = [],
+  failOn,
+}: {
+  schema?: Schema;
+  pages?: NotionPageResponse[];
+  failOn?: (method: string, path: string) => boolean;
+} = {}) => {
+  const requests: {
+    method: string;
+    path: string;
+    body?: { properties?: Record<string, unknown> };
+  }[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(input).replace('https://api.notion.com/v1', '');
+    const method = init?.method ?? 'GET';
+    requests.push({
+      method,
+      path,
+      body: init?.body ? JSON.parse(String(init.body)) : undefined,
+    });
+    if (failOn?.(method, path)) {
+      return new Response(JSON.stringify({ message: 'boom' }), { status: 500 });
+    }
+    if (path.endsWith('/query')) {
+      return Response.json({ results: pages, has_more: false });
+    }
+    if (path.startsWith('/databases/')) {
+      return Response.json({ id: DB, properties: schema });
+    }
+    return Response.json({ id: 'page-new', properties: {} });
+  }) as unknown as typeof fetch;
+  return { requests, restore: () => (globalThis.fetch = realFetch) };
+};
+
+const storeOf = (extra: Partial<NotionStoreParams> = {}) =>
+  new NotionTaskStore({
+    databaseId: DB,
+    accessToken: 'ntn_test_token',
+    ...extra,
+  });
+
+const recordingMetadata = (initial: Record<string, unknown> = {}) => {
+  const calls: string[] = [];
+  const saved: Record<string, unknown>[] = [];
+  const store: MetadataStore = {
+    get: async () => {
+      calls.push('get');
+      return { timezone: 'Asia/Taipei', ...initial };
+    },
+    set: async (metadata) => {
+      calls.push('set');
+      saved.push({ ...metadata });
+    },
+    init: async () => {
+      calls.push('init');
+    },
+  };
+  return { store, calls, saved };
+};
+
+const openTask = (overrides: Partial<Task> = {}): Task => ({
+  name: 'Write report',
+  completed: false,
+  tags: [],
+  ...overrides,
+});
+
+describe('NotionTaskStore with a MetadataStore', () => {
+  let notion: ReturnType<typeof fakeNotion>;
+  afterEach(() => notion?.restore());
+
+  const page = (
+    id: string,
+    name: string,
+    tags: string[],
+  ): NotionPageResponse => ({
+    id,
+    archived: false,
+    properties: {
+      'Task Name': {
+        id: 't',
+        type: 'title',
+        title: [{ type: 'text', text: { content: name } }],
+      },
+      Completed: { id: 'c', type: 'checkbox', checkbox: false },
+      Tags: {
+        id: 'g',
+        type: 'multi_select',
+        multi_select: tags.map((name) => ({ name })),
+      },
+    },
+  });
+
+  it('keeps the stored fields and takes the tags from the pages', async () => {
+    notion = fakeNotion({ pages: [page('1', 'Edited', ['new'])] });
+    const { store } = recordingMetadata({
+      tags: ['old'],
+      last_synced: '2026-01-01T00:00:00.000Z',
+    });
+
+    const { metadata } = await storeOf({ metadata: store }).queryTasks();
+
+    expect(metadata).toEqual({
+      timezone: 'Asia/Taipei',
+      tags: ['new'],
+      last_synced: '2026-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('wraps a failing metadata read in the retrieval message', async () => {
+    notion = fakeNotion();
+    const failing: MetadataStore = {
+      get: async () => {
+        throw new Error('db down');
+      },
+      set: async () => {},
+      init: async () => {},
+    };
+
+    await expect(storeOf({ metadata: failing }).queryTasks()).rejects.toThrow(
+      'Failed to retrieve tasks from Notion: db down',
+    );
+  });
+
+  it('saves the metadata after the Notion writes, with the sorted tags and a sync time', async () => {
+    notion = fakeNotion();
+    const { store, calls, saved } = recordingMetadata();
+
+    await storeOf({ metadata: store }).saveTasks(
+      { uncompleted: [openTask({ tags: ['zeta', 'alpha'] })], completed: [] },
+      { timezone: 'UTC' },
+    );
+
+    expect(notion.requests.some((r) => r.path === '/pages')).toBe(true);
+    expect(calls).toEqual(['set']);
+    expect(saved[0].tags).toEqual(['alpha', 'zeta']);
+    expect(Number.isNaN(Date.parse(String(saved[0].last_synced)))).toBe(false);
+  });
+
+  it('does not save the metadata when validation fails, the timezone is missing or Notion fails', async () => {
+    const { store, calls } = recordingMetadata();
+
+    notion = fakeNotion();
+    await expect(
+      storeOf({ metadata: store }).saveTasks(
+        { uncompleted: [openTask({ date: 'bad' })], completed: [] },
+        { timezone: 'UTC' },
+      ),
+    ).rejects.toThrow('Cannot save tasks');
+    await expect(
+      storeOf({ metadata: store }).saveTasks(
+        { uncompleted: [openTask()], completed: [] },
+        {},
+      ),
+    ).rejects.toThrow('User timezone is not set');
+    expect(notion.requests).toEqual([]);
+    notion.restore();
+
+    notion = fakeNotion({
+      failOn: (m, path) => m === 'POST' && path === '/pages',
+    });
+    await expect(
+      storeOf({ metadata: store }).saveTasks(
+        { uncompleted: [openTask()], completed: [] },
+        { timezone: 'UTC' },
+      ),
+    ).rejects.toThrow('Failed to save tasks to Notion');
+
+    expect(calls).toEqual([]);
+  });
+
+  it('initializes the metadata after the schema calls, and not when they fail', async () => {
+    notion = fakeNotion();
+    const ok = recordingMetadata();
+    const result = await storeOf({ metadata: ok.store }).initTasks();
+    expect(result).toBeUndefined();
+    expect(ok.calls).toEqual(['init']);
+    notion.restore();
+
+    notion = fakeNotion({ failOn: () => true });
+    const failed = recordingMetadata();
+    await expect(
+      storeOf({ metadata: failed.store }).initTasks(),
+    ).rejects.toThrow('Failed to initialize Notion storage');
+    expect(failed.calls).toEqual([]);
+  });
+
+  it('names the user in its log lines when given, and not otherwise', async () => {
+    const lines: string[] = [];
+    const spy = spyOn(logger, 'infoWithContext').mockImplementation((p) => {
+      lines.push(JSON.stringify(p));
+    });
+    try {
+      notion = fakeNotion();
+      await storeOf({ userId: 31 }).saveTasks(
+        { uncompleted: [], completed: [] },
+        { timezone: 'UTC' },
+      );
+      await storeOf().saveTasks(
+        { uncompleted: [], completed: [] },
+        { timezone: 'UTC' },
+      );
+    } finally {
+      spy.mockRestore();
+    }
+
+    const saves = lines.filter((l) => l.includes('NOTION_SAVE_TASKS'));
+    expect(saves[0]).toContain('"userId":31');
+    expect(saves[1]).not.toContain('userId');
+  });
+});
+
+describe('the title column', () => {
+  let notion: ReturnType<typeof fakeNotion>;
+  afterEach(() => notion?.restore());
+
+  const created = () =>
+    notion.requests.find((r) => r.method === 'POST' && r.path === '/pages')
+      ?.body?.properties ?? {};
+
+  it('uses defaultTitleKey when the schema has no title property, and Task Name when it is not given', async () => {
+    notion = fakeNotion({ schema: {} });
+    await storeOf({ defaultTitleKey: 'Task' }).saveTasks(
+      { uncompleted: [openTask()], completed: [] },
+      { timezone: 'UTC' },
+    );
+    expect(Object.keys(created())).toContain('Task');
+    notion.restore();
+
+    notion = fakeNotion({ schema: {} });
+    await storeOf().saveTasks(
+      { uncompleted: [openTask()], completed: [] },
+      { timezone: 'UTC' },
+    );
+    expect(Object.keys(created())).toContain('Task Name');
+  });
+
+  it('uses the title property of the schema, whatever it is called', async () => {
+    notion = fakeNotion({ schema: { Aufgabe: { type: 'title' } } });
+    await storeOf({ defaultTitleKey: 'Task' }).saveTasks(
+      { uncompleted: [openTask()], completed: [] },
+      { timezone: 'UTC' },
+    );
+
+    expect(Object.keys(created())).toContain('Aufgabe');
+  });
+
+  it('defaults buildNotionProperties to the same key', () => {
+    expect(Object.keys(buildNotionProperties(openTask()))).toContain(
+      'Task Name',
+    );
+    expect(Object.keys(buildNotionProperties(openTask(), 'Task'))).toContain(
+      'Task',
+    );
+  });
+
+  it('reads a page whose title is called Name when another column is called Task', () => {
+    const parsed = parseNotionPageToTask({
+      id: 'p',
+      archived: false,
+      properties: {
+        Name: {
+          id: 'n',
+          type: 'title',
+          title: [{ type: 'text', text: { content: 'The real title' } }],
+        },
+        Task: {
+          id: 'x',
+          type: 'rich_text',
+          rich_text: [{ type: 'text', text: { content: 'not the title' } }],
+        },
+        Completed: { id: 'c', type: 'checkbox', checkbox: false },
+      },
+    } as unknown as NotionPageResponse);
+
+    expect(parsed?.name).toBe('The real title');
   });
 });

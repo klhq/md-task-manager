@@ -11,12 +11,22 @@ import {
 import logger from '../../core/logger.js';
 import type { Metadata, Priority, Task, TaskData } from '../../core/types.js';
 import { validateTask } from '../../utils/validators.js';
-import { activeTags, assertSavable } from './saveRules.js';
+import { envMetadataStore, type MetadataStore } from './metadataStore.js';
+import { activeTags, assertSavable, stampMetadata } from './saveRules.js';
 import type { IStorageProvider } from './types.js';
 
-export interface NotionProviderParams {
+export interface NotionStoreParams {
   databaseId: string;
   accessToken: string;
+  /** Where the metadata is kept. Left out, the environment supplies it. */
+  metadata?: MetadataStore;
+  /** Named in the log lines. */
+  userId?: number | string;
+  /**
+   * The key of the title property when the database schema has none. A real
+   * Notion database always has one, so only fakes reach this.
+   */
+  defaultTitleKey?: string;
 }
 
 export const REQUIRED_NOTION_PROPERTIES: Record<
@@ -51,12 +61,13 @@ export const parseNotionPageToTask = (
   const props = page.properties;
   if (!props) return null;
 
-  let titleProp =
-    props['Task Name'] || props.Task || props.Name || props.name || props.title;
-  if (!titleProp) {
-    const found = Object.values(props).find((p) => p.type === 'title');
-    if (found) titleProp = found;
-  }
+  const titleProp =
+    Object.values(props).find((p) => p.type === 'title') ||
+    props['Task Name'] ||
+    props.Task ||
+    props.Name ||
+    props.name ||
+    props.title;
 
   const name =
     titleProp?.title
@@ -160,6 +171,7 @@ export const parseNotionPageToTask = (
 export interface NotionPagePropertyInput {
   [key: string]: unknown;
   'Task Name'?: { title: { text: { content: string } }[] };
+  Task?: { title: { text: { content: string } }[] };
   Completed: { checkbox: boolean };
   Date: { date: { start: string } | null };
   Time: { rich_text: { text: { content: string } }[] };
@@ -223,13 +235,19 @@ export const buildNotionProperties = (
   };
 };
 
-export class NotionStorageProvider implements IStorageProvider {
+export class NotionTaskStore implements IStorageProvider {
   private databaseId: string;
   private accessToken: string;
+  private metadata: MetadataStore;
+  private userId: number | string | undefined;
+  private defaultTitleKey: string;
 
-  constructor(params: NotionProviderParams) {
+  constructor(params: NotionStoreParams) {
     this.databaseId = params.databaseId;
     this.accessToken = params.accessToken;
+    this.metadata = params.metadata ?? envMetadataStore;
+    this.userId = params.userId;
+    this.defaultTitleKey = params.defaultTitleKey ?? 'Task Name';
   }
 
   async queryTasks(): Promise<{
@@ -237,6 +255,7 @@ export class NotionStorageProvider implements IStorageProvider {
     taskData: TaskData;
   }> {
     try {
+      const stored = await this.metadata.get();
       const pages = await fetchAllDatabasePages(
         this.databaseId,
         this.accessToken,
@@ -256,6 +275,7 @@ export class NotionStorageProvider implements IStorageProvider {
         const result = validateTask(task);
         if (!result.valid) {
           logger.warnWithContext({
+            userId: this.userId,
             op: 'VALIDATE_TASKS_NOTION',
             message: `Task at index ${index} ("${task.name}") has validation warnings: ${result.errors.join(', ')}`,
           });
@@ -266,9 +286,8 @@ export class NotionStorageProvider implements IStorageProvider {
       const uncompleted = allTasks.filter((t) => !t.completed);
 
       const metadata: Metadata = {
-        timezone: process.env.TIMEZONE || 'UTC',
+        ...stored,
         tags: activeTags({ uncompleted, completed }),
-        last_synced: new Date().toISOString(),
       };
 
       return {
@@ -280,6 +299,7 @@ export class NotionStorageProvider implements IStorageProvider {
       };
     } catch (error) {
       logger.errorWithContext({
+        userId: this.userId,
         op: 'NOTION_QUERY_TASKS',
         error,
       });
@@ -291,7 +311,11 @@ export class NotionStorageProvider implements IStorageProvider {
 
   async saveTasks(tasks: TaskData, metadata: Metadata): Promise<boolean> {
     try {
-      assertSavable(tasks, metadata, { op: 'VALIDATE_TASKS_NOTION' });
+      assertSavable(tasks, metadata, {
+        userId: this.userId,
+        op: 'VALIDATE_TASKS_NOTION',
+      });
+      stampMetadata(tasks, metadata);
 
       // 1. Fetch database schema to detect title property key and ensure schema exists
       const db = await retrieveDatabase(this.databaseId, this.accessToken);
@@ -300,7 +324,7 @@ export class NotionStorageProvider implements IStorageProvider {
       const titleEntry = Object.entries(existingProps).find(
         ([, schema]) => schema.type === 'title',
       );
-      const titleKey = titleEntry ? titleEntry[0] : 'Task Name';
+      const titleKey = titleEntry ? titleEntry[0] : this.defaultTitleKey;
 
       const missingProps: Record<string, NotionDatabasePropertySchema> = {};
       for (const [key, schema] of Object.entries(REQUIRED_NOTION_PROPERTIES)) {
@@ -316,6 +340,7 @@ export class NotionStorageProvider implements IStorageProvider {
           this.accessToken,
         );
         logger.infoWithContext({
+          userId: this.userId,
           op: 'NOTION_SAVE_AUTO_SCHEMA',
           message: `Auto-provisioned ${Object.keys(missingProps).length} missing properties to Notion database`,
         });
@@ -365,7 +390,10 @@ export class NotionStorageProvider implements IStorageProvider {
         await archivePage(removedPage.id, this.accessToken);
       }
 
+      await this.metadata.set(metadata);
+
       logger.infoWithContext({
+        userId: this.userId,
         op: 'NOTION_SAVE_TASKS',
         message: `Saved ${allTasks.length} tasks to Notion`,
       });
@@ -373,6 +401,7 @@ export class NotionStorageProvider implements IStorageProvider {
       return true;
     } catch (error) {
       logger.errorWithContext({
+        userId: this.userId,
         op: 'NOTION_SAVE_TASKS',
         error,
       });
@@ -402,18 +431,23 @@ export class NotionStorageProvider implements IStorageProvider {
           this.accessToken,
         );
         logger.infoWithContext({
+          userId: this.userId,
           op: 'NOTION_INIT_SCHEMA',
           message: `Added ${Object.keys(missingProps).length} missing properties to Notion database`,
         });
       }
 
+      await this.metadata.init();
+
       logger.infoWithContext({
+        userId: this.userId,
         op: 'NOTION_INIT_TASKS',
         message: 'Initialized Notion database schema',
       });
       return undefined;
     } catch (error) {
       logger.errorWithContext({
+        userId: this.userId,
         op: 'NOTION_INIT_TASKS',
         error,
       });
