@@ -46,6 +46,12 @@
       "default": "./dist/views/*.js"
     },
     "./views/*.test": null,
+    "./utils/*": {
+      "types": "./src/utils/*.ts",
+      "bun": "./src/utils/*.ts",
+      "default": "./dist/utils/*.js"
+    },
+    "./utils/*.test": null,
     "./routes/*": {
       "types": "./src/routes/*.ts",
       "bun": "./src/routes/*.ts",

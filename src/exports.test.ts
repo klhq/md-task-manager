@@ -76,6 +76,7 @@ describe('package exports', () => {
       './clients/',
       './services/',
       './views/',
+      './utils/',
       './routes/',
       './testUtils/',
     ];
