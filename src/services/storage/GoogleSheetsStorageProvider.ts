@@ -1,13 +1,13 @@
 import { GoogleSheetsApiError } from '../../clients/googleSheets.js';
 import logger from '../../core/logger.js';
 import type { Metadata, TaskData } from '../../core/types.js';
-import { validateTask } from '../../utils/validators.js';
 import {
   initSheetHeaders,
   readSheetTasks,
   type SheetTarget,
   writeSheetTasks,
 } from './googleSheetsTasks.js';
+import { activeTags, assertSavable } from './saveRules.js';
 import type { IStorageProvider } from './types.js';
 
 export interface GoogleSheetsProviderParams {
@@ -64,15 +64,10 @@ export class GoogleSheetsStorageProvider implements IStorageProvider {
     return this.withAccessHint(async () => {
       const taskData = await readSheetTasks(await this.target());
 
-      const activeTags = new Set<string>();
-      for (const task of taskData.uncompleted) {
-        for (const tag of task.tags) activeTags.add(tag);
-      }
-
       return {
         metadata: {
           timezone: process.env.TIMEZONE || 'UTC',
-          tags: Array.from(activeTags).sort(),
+          tags: activeTags(taskData),
           last_synced: new Date().toISOString(),
           total_tasks: taskData.uncompleted.length,
         },
@@ -82,25 +77,7 @@ export class GoogleSheetsStorageProvider implements IStorageProvider {
   }
 
   async saveTasks(tasks: TaskData, metadata: Metadata): Promise<boolean> {
-    const invalidTasks = tasks.uncompleted
-      .map((task, index) => ({ index, result: validateTask(task) }))
-      .filter(({ result }) => !result.valid);
-
-    if (invalidTasks.length > 0) {
-      for (const { index, result } of invalidTasks) {
-        logger.errorWithContext({
-          op: 'VALIDATE_TASKS_GOOGLE_SHEETS',
-          message: `Task at index ${index} is invalid: ${result.errors.join(', ')}`,
-        });
-      }
-      throw new Error(
-        `Cannot save tasks: ${invalidTasks.length} tasks are invalid. Check logs for details.`,
-      );
-    }
-
-    if (!metadata.timezone) {
-      throw new Error('User timezone is not set in metadata.');
-    }
+    assertSavable(tasks, metadata, { op: 'VALIDATE_TASKS_GOOGLE_SHEETS' });
 
     const count = await this.withAccessHint(async () =>
       writeSheetTasks(await this.target(), tasks),

@@ -7,11 +7,11 @@ import {
 import { getInitialContent } from '../../core/config.js';
 import logger from '../../core/logger.js';
 import type { Metadata, TaskData } from '../../core/types.js';
-import { validateTask } from '../../utils/validators.js';
 import {
   deserializeTaskMarkdown,
   serializeTaskMarkdown,
 } from '../markdownParser.js';
+import { assertSavable, stampMetadata } from './saveRules.js';
 import type { IStorageProvider } from './types.js';
 
 export class GitHubStorageProvider implements IStorageProvider {
@@ -43,37 +43,10 @@ export class GitHubStorageProvider implements IStorageProvider {
   }
 
   async saveTasks(tasks: TaskData, metadata: Metadata): Promise<boolean> {
-    const invalidTasks = tasks.uncompleted
-      .map((task, index) => ({ index, result: validateTask(task) }))
-      .filter(({ result }) => !result.valid);
-
-    if (invalidTasks.length > 0) {
-      invalidTasks.forEach(({ index, result }) => {
-        logger.errorWithContext({
-          message: `Task at index ${index} is invalid: ${result.errors.join(', ')}`,
-        });
-      });
-      throw new Error(
-        `Cannot save tasks: ${invalidTasks.length} tasks are invalid. Check logs for details.`,
-      );
-    }
-
-    if (!metadata.timezone) {
-      throw new Error('User timezone is not set in metadata.');
-    }
-
-    const activeTags = new Set<string>([]);
-    for (const task of tasks.uncompleted) {
-      if (task.tags) {
-        for (const tag of task.tags) {
-          activeTags.add(tag);
-        }
-      }
-    }
-    metadata.tags = Array.from(activeTags).sort();
+    assertSavable(tasks, metadata);
 
     const now = new Date();
-    metadata.last_synced = now.toISOString();
+    stampMetadata(tasks, metadata, now);
     const content = serializeTaskMarkdown(tasks, metadata);
     const commitMessage = `[bot] update - ${now.toISOString()}`;
     return saveFileContent(this.fileAccess(), content, commitMessage);

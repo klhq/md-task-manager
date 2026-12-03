@@ -11,6 +11,7 @@ import {
 import logger from '../../core/logger.js';
 import type { Metadata, Priority, Task, TaskData } from '../../core/types.js';
 import { validateTask } from '../../utils/validators.js';
+import { activeTags, assertSavable } from './saveRules.js';
 import type { IStorageProvider } from './types.js';
 
 export interface NotionProviderParams {
@@ -264,18 +265,9 @@ export class NotionStorageProvider implements IStorageProvider {
       const completed = allTasks.filter((t) => t.completed);
       const uncompleted = allTasks.filter((t) => !t.completed);
 
-      const activeTags = new Set<string>();
-      for (const task of uncompleted) {
-        if (task.tags) {
-          for (const tag of task.tags) {
-            activeTags.add(tag);
-          }
-        }
-      }
-
       const metadata: Metadata = {
         timezone: process.env.TIMEZONE || 'UTC',
-        tags: Array.from(activeTags).sort(),
+        tags: activeTags({ uncompleted, completed }),
         last_synced: new Date().toISOString(),
       };
 
@@ -299,25 +291,7 @@ export class NotionStorageProvider implements IStorageProvider {
 
   async saveTasks(tasks: TaskData, metadata: Metadata): Promise<boolean> {
     try {
-      const invalidTasks = tasks.uncompleted
-        .map((task, index) => ({ index, result: validateTask(task) }))
-        .filter(({ result }) => !result.valid);
-
-      if (invalidTasks.length > 0) {
-        invalidTasks.forEach(({ index, result }) => {
-          logger.errorWithContext({
-            op: 'VALIDATE_TASKS_NOTION',
-            message: `Task at index ${index} is invalid: ${result.errors.join(', ')}`,
-          });
-        });
-        throw new Error(
-          `Cannot save tasks: ${invalidTasks.length} tasks are invalid. Check logs for details.`,
-        );
-      }
-
-      if (!metadata.timezone) {
-        throw new Error('User timezone is not set in metadata.');
-      }
+      assertSavable(tasks, metadata, { op: 'VALIDATE_TASKS_NOTION' });
 
       // 1. Fetch database schema to detect title property key and ensure schema exists
       const db = await retrieveDatabase(this.databaseId, this.accessToken);

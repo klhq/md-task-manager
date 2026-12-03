@@ -76,6 +76,25 @@ describe('saveTasks', () => {
     );
   });
 
+  it('writes the sorted tags of the open tasks and the sync time into the file', async () => {
+    const github = createFakeGitHub();
+    const provider = new GitHubStorageProvider(github.access());
+
+    await provider.saveTasks(
+      {
+        uncompleted: [task({ tags: ['zeta', 'alpha'] })],
+        completed: [task({ name: 'Done', completed: true, tags: ['hidden'] })],
+      },
+      { timezone: 'UTC' },
+    );
+    const { metadata } = await provider.queryTasks();
+
+    expect(metadata.tags).toEqual(['alpha', 'zeta']);
+    expect(Number.isNaN(Date.parse(metadata.last_synced as string))).toBe(
+      false,
+    );
+  });
+
   it('refuses to save without a timezone and writes nothing', async () => {
     const github = createFakeGitHub();
     const provider = new GitHubStorageProvider(github.access());
