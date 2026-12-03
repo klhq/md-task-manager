@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import pkg from '../package.json';
+import pkg from '../package.json' with { type: 'json' };
 
 const ROOT = join(import.meta.dir, '..');
 type Entry = string | null | { types: string; bun: string; default: string };
