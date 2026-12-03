@@ -143,6 +143,19 @@ describe('/list (characterization)', () => {
   });
 });
 
+describe('/list when the error reply is slow', () => {
+  it('has sent the error reply by the time the command returns', async () => {
+    storage.failWith(new Error('storage down'));
+    const { ctx, replies } = createFakeCtx({ text: '/list', replyDelayMs: 20 });
+
+    await listCommand(ctx);
+
+    expect(replies).toEqual([
+      { text: '❌ Error fetching tasks.', options: undefined },
+    ]);
+  });
+});
+
 describe('/list when Telegram rejects the answer', () => {
   it('replies with the error message instead of failing silently', async () => {
     storage.seed({ uncompleted: [createTask({ name: 'Buy milk' })] });

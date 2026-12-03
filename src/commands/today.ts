@@ -32,7 +32,7 @@ export const createTodayCommand =
 
       await ctx.reply(response, { parse_mode: 'MarkdownV2' });
     } catch (error) {
-      logAndReplyError(
+      await logAndReplyError(
         ctx,
         Command.TODAY,
         error,

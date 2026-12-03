@@ -345,26 +345,29 @@ export const promptCalendarAction = async (
 const NO_STORAGE_PATTERN = /no storage configured/i;
 
 /**
- * Sends an error reply without waiting for it. Nothing awaits it, so a reply
- * that Telegram rejects is logged here instead of becoming an unhandled
- * rejection.
+ * Sends an error reply and waits until Telegram has taken it. On Vercel the
+ * function can end as soon as the handler returns, so a reply that is not
+ * waited for may never be sent. A reply that Telegram rejects is logged here
+ * and does not reach the caller.
  */
-const replyWithoutWaiting = (ctx: BotContext, text: string, op: string) => {
-  ctx.reply(text).catch((replyError) => {
+const sendErrorReply = async (ctx: BotContext, text: string, op: string) => {
+  try {
+    await ctx.reply(text);
+  } catch (replyError) {
     logger.errorWithContext({ userId: ctx.from?.id, op, error: replyError });
-  });
+  }
 };
 
-export const logAndReplyError = (
+export const logAndReplyError = async (
   ctx: BotContext,
   op: string,
   error: unknown,
   message = '❌ Something went wrong. Please try again.',
-) => {
+): Promise<void> => {
   const errMsg = error instanceof Error ? error.message : '';
 
   if (NO_STORAGE_PATTERN.test(errMsg)) {
-    replyWithoutWaiting(
+    await sendErrorReply(
       ctx,
       '📦 No storage connected yet. Use /start to set up your storage provider.',
       op,
@@ -373,5 +376,5 @@ export const logAndReplyError = (
   }
 
   logger.errorWithContext({ userId: ctx.from?.id, op, error });
-  replyWithoutWaiting(ctx, message, op);
+  await sendErrorReply(ctx, message, op);
 };

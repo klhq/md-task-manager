@@ -76,7 +76,7 @@ export const createAdd = ({
         );
       }
     } catch (error) {
-      logAndReplyError(
+      await logAndReplyError(
         ctx,
         Command.ADD,
         error,

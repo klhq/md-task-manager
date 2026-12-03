@@ -56,7 +56,7 @@ export const createEditCommand =
 
       await enterEditScene(ctx, taskIdx);
     } catch (error) {
-      logAndReplyError(
+      await logAndReplyError(
         ctx,
         Command.EDIT,
         error,

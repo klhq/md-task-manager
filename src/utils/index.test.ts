@@ -109,6 +109,34 @@ describe('formatTaskListStr', () => {
   });
 });
 
+// On Vercel the function can end as soon as the handler returns. An error
+// reply that is sent but not waited for is then lost, and the user sees nothing.
+describe('logAndReplyError waits for the reply to reach Telegram', () => {
+  it('has sent the error message by the time it resolves', async () => {
+    const { ctx, replies } = createFakeCtx({ replyDelayMs: 20 });
+
+    await logAndReplyError(ctx, 'LIST', new Error('boom'), '❌ Error.');
+
+    expect(replies).toEqual([{ text: '❌ Error.', options: undefined }]);
+  });
+
+  it('has sent the /start hint by the time it resolves', async () => {
+    const { ctx, replies } = createFakeCtx({ replyDelayMs: 20 });
+
+    await logAndReplyError(ctx, 'LIST', new Error('No storage configured'));
+
+    expect(replies[0].text).toContain('/start');
+  });
+
+  it('resolves, and does not throw, when the reply is rejected', async () => {
+    const { ctx } = createFakeCtx({ failReplyWhen: () => true });
+
+    await expect(
+      logAndReplyError(ctx, 'LIST', new Error('boom')),
+    ).resolves.toBeUndefined();
+  });
+});
+
 describe('logAndReplyError', () => {
   it('replies with the default message for an ordinary error', () => {
     const { ctx, replies } = createFakeCtx();

@@ -31,6 +31,11 @@ A smart Telegram bot that manages your tasks in a Markdown file using AI\\. It p
 
     await ctx.reply(message, { parse_mode: 'MarkdownV2' });
   } catch (error) {
-    logAndReplyError(ctx, 'ABOUT', error, '❌ Error showing bot information.');
+    await logAndReplyError(
+      ctx,
+      'ABOUT',
+      error,
+      '❌ Error showing bot information.',
+    );
   }
 };

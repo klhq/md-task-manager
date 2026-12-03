@@ -92,7 +92,7 @@ export const createRemoveCommand =
         );
       }
     } catch (error) {
-      logAndReplyError(
+      await logAndReplyError(
         ctx,
         Command.REMOVE,
         error,

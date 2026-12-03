@@ -115,7 +115,7 @@ export const createCompleteCommand =
         await ctx.reply(`✅ Completed: ${arg}`);
       }
     } catch (error) {
-      logAndReplyError(
+      await logAndReplyError(
         ctx,
         Command.COMPLETE,
         error,

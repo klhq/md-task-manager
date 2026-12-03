@@ -17,7 +17,7 @@ export const createClearCompletedCommand =
         await ctx.reply('❌ Failed to clear completed tasks.');
       }
     } catch (error) {
-      logAndReplyError(
+      await logAndReplyError(
         ctx,
         Command.CLEARCOMPLETED,
         error,

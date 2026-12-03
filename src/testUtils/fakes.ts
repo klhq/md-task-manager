@@ -23,6 +23,13 @@ interface FakeCtxInit {
    * with broken MarkdownV2). A failed reply is not recorded in `replies`.
    */
   failReplyWhen?: (text: string, options?: FakeReply['options']) => boolean;
+  /**
+   * Makes a reply take this many milliseconds to reach Telegram. It is only
+   * recorded in `replies` once that time has passed. A handler that does not
+   * wait for its reply returns first and leaves `replies` empty, which is what
+   * happens on Vercel when the function ends before the reply is sent.
+   */
+  replyDelayMs?: number;
 }
 
 /**
@@ -36,6 +43,7 @@ export const createFakeCtx = ({
   userId = 1,
   session = {},
   failReplyWhen,
+  replyDelayMs = 0,
 }: FakeCtxInit = {}) => {
   const replies: FakeReply[] = [];
   const edits: string[] = [];
@@ -60,6 +68,9 @@ export const createFakeCtx = ({
     reply: async (replyText: string, options?: FakeReply['options']) => {
       if (failReplyWhen?.(replyText, options)) {
         throw new Error("Bad Request: can't parse entities");
+      }
+      if (replyDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, replyDelayMs));
       }
       replies.push({ text: replyText, options });
       return {};

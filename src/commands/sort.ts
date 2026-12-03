@@ -23,7 +23,7 @@ export const createSortCommand =
         },
       );
     } catch (error) {
-      logAndReplyError(
+      await logAndReplyError(
         ctx,
         Command.SORT,
         error,

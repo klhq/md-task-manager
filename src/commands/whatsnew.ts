@@ -34,6 +34,11 @@ export const whatsnewCommand = async (ctx: BotContext) => {
     const message = formatChangelog(LATEST_CHANGELOG);
     await ctx.reply(message, { parse_mode: 'MarkdownV2' });
   } catch (error) {
-    logAndReplyError(ctx, 'WHATSNEW', error, '❌ Error showing changelog.');
+    await logAndReplyError(
+      ctx,
+      'WHATSNEW',
+      error,
+      '❌ Error showing changelog.',
+    );
   }
 };

@@ -42,6 +42,11 @@ export const createSearchCommand =
 
       await ctx.reply(message, { parse_mode: 'MarkdownV2' });
     } catch (error) {
-      logAndReplyError(ctx, Command.SEARCH, error, '❌ Error searching tasks.');
+      await logAndReplyError(
+        ctx,
+        Command.SEARCH,
+        error,
+        '❌ Error searching tasks.',
+      );
     }
   };

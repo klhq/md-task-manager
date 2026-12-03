@@ -61,6 +61,11 @@ export const createListCommand =
 
       await ctx.reply(message, { parse_mode: 'MarkdownV2' });
     } catch (error) {
-      logAndReplyError(ctx, Command.LIST, error, '❌ Error fetching tasks.');
+      await logAndReplyError(
+        ctx,
+        Command.LIST,
+        error,
+        '❌ Error fetching tasks.',
+      );
     }
   };

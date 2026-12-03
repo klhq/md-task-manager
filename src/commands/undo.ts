@@ -37,6 +37,6 @@ export const createUndoCommand =
       await undo.clear(userId);
       await ctx.reply('✅ Last action undone.');
     } catch (error) {
-      logAndReplyError(ctx, Command.UNDO, error, FAILED_MESSAGE);
+      await logAndReplyError(ctx, Command.UNDO, error, FAILED_MESSAGE);
     }
   };
