@@ -1,6 +1,7 @@
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -27,9 +28,15 @@ const calendar = {
   deleteEvent: async (): Promise<boolean> => true,
   updateEvent: async (): Promise<string | undefined> => 'evt-1',
 };
-mock.module('../clients/google-calendar.js', () => ({
-  googleCalendarService: calendar,
-}));
+// mock.module outlives the file and another test file mocks the same module,
+// so the stub is installed again before this file's tests and the real client
+// is put back after them.
+const CLIENT_MODULE = '../clients/google-calendar.js';
+const realClient = { ...(await import(CLIENT_MODULE)) };
+const installCalendarStub = () =>
+  mock.module(CLIENT_MODULE, () => ({ googleCalendarService: calendar }));
+installCalendarStub();
+beforeAll(installCalendarStub);
 
 const storage = await installFakeStorage();
 const { registerCalendarAction } = await import('./calendar.js');
@@ -65,7 +72,10 @@ afterEach(async () => {
   await calendarOps.clear(USER);
   await calendarOps.clear(42);
 });
-afterAll(() => restoreStorageFactory());
+afterAll(() => {
+  restoreStorageFactory();
+  mock.module(CLIENT_MODULE, () => realClient);
+});
 
 describe('calendar action (characterization)', () => {
   it('only removes the keyboard when nothing is pending', async () => {

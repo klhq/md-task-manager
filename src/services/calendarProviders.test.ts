@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it, mock } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, mock } from 'bun:test';
 
 // The real Google client needs credentials, so the calendar service is a stub.
 const CLIENT_MODULE = '../clients/google-calendar.js';
@@ -8,7 +8,11 @@ const googleCalendarService = {
   deleteEvent: async (): Promise<boolean> => true,
   updateEvent: async (): Promise<string | undefined> => 'evt',
 };
-mock.module(CLIENT_MODULE, () => ({ googleCalendarService }));
+const installStub = () =>
+  mock.module(CLIENT_MODULE, () => ({ googleCalendarService }));
+installStub();
+// Another test file mocks the same module, so install it again before these tests.
+beforeAll(installStub);
 
 const { createSingleUserCalendarProviders } = await import(
   './calendarProviders.js'
