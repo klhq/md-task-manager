@@ -42,6 +42,7 @@ Your tasks live in a **Markdown file in your own GitHub repo** — not locked in
 - **Google Calendar sync** — Events created/updated/deleted automatically when tasks change
 - **Multi-provider AI** — Choose Gemini, OpenAI, Anthropic, or any OpenAI-compatible provider (Groq, Together, Ollama, DeepInfra)
 - **Smart task picker** — Inline keyboard for completing, editing, and removing tasks
+- **Recurring tasks** — Completing one moves it to its next date and offers to update your calendar
 - **Timezone-aware** — Set your timezone once, all dates/times convert automatically
 - **Daily reminders** — Cron-triggered notification for today's tasks
 - **GitHub webhook sync** — Edit tasks on GitHub? The bot detects changes and notifies you

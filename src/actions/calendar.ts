@@ -1,22 +1,23 @@
 import type { Composer } from 'grammy';
-import type { BotContext } from '../middlewares/session.js';
-
-const getCalendarService = async () => {
-  const { googleCalendarService } = await import(
-    '../clients/google-calendar.js'
-  );
-  return googleCalendarService;
-};
-
 import logger from '../core/logger.js';
 import type { Task } from '../core/types.js';
+import type { BotContext } from '../middlewares/session.js';
 import type { CalendarOpsStore } from '../services/calendarOpsStore.js';
+import type { CalendarProviders } from '../services/calendarProviders.js';
 import type { TaskService } from '../services/taskService.js';
 import { findTaskIdxByName } from '../utils/index.js';
 
 export const registerCalendarAction = (
   composer: Composer<BotContext>,
-  { tasks, calendarOps }: { tasks: TaskService; calendarOps: CalendarOpsStore },
+  {
+    tasks,
+    calendarOps,
+    calendarProviders,
+  }: {
+    tasks: TaskService;
+    calendarOps: CalendarOpsStore;
+    calendarProviders: CalendarProviders;
+  },
 ) => {
   composer.callbackQuery(['cal_yes', 'cal_no'], async (ctx) => {
     const action = ctx.match;
@@ -48,7 +49,13 @@ export const registerCalendarAction = (
     }
 
     try {
-      const calendarService = await getCalendarService();
+      const calendarProvider = await calendarProviders.get(userId);
+      if (!calendarProvider) {
+        await ctx.reply('📅 No calendar connected. Use /calendar to set up.');
+        await calendarOps.clear(userId);
+        return;
+      }
+
       const { metadata, taskData } = await tasks.query(userId);
 
       if (!metadata.timezone) {
@@ -80,7 +87,7 @@ export const registerCalendarAction = (
               continue;
             }
 
-            const eventId = await calendarService.createEvent(
+            const eventId = await calendarProvider.createEvent(
               task,
               metadata.timezone,
             );
@@ -92,7 +99,7 @@ export const registerCalendarAction = (
             }
           } else if (op.type === 'remove') {
             if (op.calendarEventId) {
-              const success = await calendarService.deleteEvent(
+              const success = await calendarProvider.deleteEvent(
                 op.calendarEventId,
               );
               if (success) successCount++;
@@ -117,7 +124,7 @@ export const registerCalendarAction = (
             }
 
             if (op.calendarEventId) {
-              const eventId = await calendarService.updateEvent(
+              const eventId = await calendarProvider.updateEvent(
                 op.calendarEventId,
                 task,
                 metadata.timezone,

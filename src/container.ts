@@ -1,4 +1,7 @@
+import { ALLOWED_USERS } from './core/config.js';
 import { createInMemoryCalendarOpsStore } from './services/calendarOpsStore.js';
+import { createSingleUserCalendarProviders } from './services/calendarProviders.js';
+import { createSingleUserDueUsers } from './services/dueUsers.js';
 import { createSingleUserTaskService } from './services/taskService.js';
 import { createInMemoryUndoStore } from './services/undoStore.js';
 import { createUndoTaskService } from './services/undoTaskService.js';
@@ -12,3 +15,5 @@ import { createUndoTaskService } from './services/undoTaskService.js';
 export const undo = createInMemoryUndoStore();
 export const tasks = createUndoTaskService(createSingleUserTaskService(), undo);
 export const calendarOps = createInMemoryCalendarOpsStore();
+export const calendarProviders = createSingleUserCalendarProviders();
+export const dueUsers = createSingleUserDueUsers(ALLOWED_USERS);

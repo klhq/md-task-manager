@@ -18,6 +18,8 @@
     "./services/*.test": null,
     "./views/*": "./src/views/*.ts",
     "./views/*.test": null,
+    "./routes/*": "./src/routes/*.ts",
+    "./routes/*.test": null,
     "./testUtils/*": "./src/testUtils/*.ts",
     "./testUtils/*.test": null
   },

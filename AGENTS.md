@@ -97,9 +97,12 @@ Commands, actions and scenes are factories that take the services they use, for 
 
 - `TaskService` (`services/taskService.ts`): `query(userId)` and `save(userId, tasks, metadata, options?)`. `createSingleUserTaskService()` ignores `userId`, because this bot has one owner.
 - `CalendarOpsStore` (`services/calendarOpsStore.ts`): the calendar operations waiting for the user to confirm.
+- `CalendarProviders` (`services/calendarProviders.ts`): `get(userId)` returns the calendar the confirmation action writes to, or `undefined` when none is connected. `createSingleUserCalendarProviders()` returns the one Google calendar for every user.
+- `DueUsers` (`services/dueUsers.ts`): `(now) => Promise<number[]>`, the users the daily reminder goes to. `createSingleUserDueUsers(ALLOWED_USERS)` returns the first allowed user.
+- Hooks that only another bot needs are optional factory arguments: `recordCompletion` on `createCompleteCommand` and `onTimezoneSet` on `createTimezoneCommands`. This bot passes none.
 - `UndoStore` (`services/undoStore.ts`) and `createUndoTaskService` (`services/undoTaskService.ts`): before each save the decorator keeps the state it replaces, and `/undo` restores it. The in-memory store keeps one snapshot per user for 300 seconds.
 
-A package `exports` map in `package.json` lets other code import `core`, `clients`, `services`, `views`, `commands`, `actions`, `scenes` and `testUtils` by name. `src/exports.test.ts` checks it.
+A package `exports` map in `package.json` lets other code import `core`, `clients`, `services`, `views`, `commands`, `actions`, `scenes`, `routes` and `testUtils` by name. Test files are excluded (`./<dir>/*.test` is `null`). `src/exports.test.ts` checks it.
 
 ### Key Components
 

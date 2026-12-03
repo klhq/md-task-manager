@@ -33,6 +33,7 @@ describe('package exports', () => {
       './clients/',
       './services/',
       './views/',
+      './routes/',
       './testUtils/',
     ];
     const unexpected = Object.keys(exportsMap ?? {}).filter(

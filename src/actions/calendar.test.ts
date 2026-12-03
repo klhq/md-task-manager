@@ -10,6 +10,7 @@ import {
 import { Composer } from 'grammy';
 import type { BotContext } from '../middlewares/session.js';
 import { createInMemoryCalendarOpsStore } from '../services/calendarOpsStore.js';
+import type { CalendarProviders } from '../services/calendarProviders.js';
 import {
   createFakeCtx,
   createRecordingTaskService,
@@ -36,11 +37,18 @@ const { createSingleUserTaskService } = await import(
   '../services/taskService.js'
 );
 
+const { createSingleUserCalendarProviders } = await import(
+  '../services/calendarProviders.js'
+);
+
 const calendarOps = createInMemoryCalendarOpsStore();
 
-const buildComposer = (tasks = createSingleUserTaskService()) => {
+const buildComposer = (
+  tasks = createSingleUserTaskService(),
+  calendarProviders: CalendarProviders = createSingleUserCalendarProviders(),
+) => {
   const composer = new Composer<BotContext>();
-  registerCalendarAction(composer, { tasks, calendarOps });
+  registerCalendarAction(composer, { tasks, calendarOps, calendarProviders });
   return composer;
 };
 
@@ -167,5 +175,53 @@ describe('registerCalendarAction', () => {
 
     expect(queries).toEqual([42]);
     expect(saves.map((save) => save.userId)).toEqual([42]);
+  });
+});
+
+describe('calendar action with no connected calendar', () => {
+  const noCalendar: CalendarProviders = { get: async () => undefined };
+
+  it('says so, drops the pending operations and saves nothing', async () => {
+    storage.seed({
+      uncompleted: [
+        createTask({ name: 'Standup', date: '2026-06-16', time: '10:00' }),
+      ],
+      metadata: { timezone: 'UTC' },
+    });
+    await calendarOps.set(USER, [{ type: 'add', taskName: 'Standup' }]);
+    const { ctx, replies } = createFakeCtx({ callbackData: 'cal_yes' });
+
+    await runComposer(
+      buildComposer(createSingleUserTaskService(), noCalendar),
+      ctx,
+    );
+
+    expect(replies).toEqual([
+      {
+        text: '📅 No calendar connected. Use /calendar to set up.',
+        options: undefined,
+      },
+    ]);
+    expect(await calendarOps.get(USER)).toBeUndefined();
+    expect(storage.saves).toHaveLength(0);
+  });
+
+  it('asks the provider source for the user who pressed the button', async () => {
+    const asked: number[] = [];
+    const providers: CalendarProviders = {
+      get: async (userId) => {
+        asked.push(userId);
+        return undefined;
+      },
+    };
+    await calendarOps.set(42, [{ type: 'add', taskName: 'Standup' }]);
+    const { ctx } = createFakeCtx({ callbackData: 'cal_yes', userId: 42 });
+
+    await runComposer(
+      buildComposer(createSingleUserTaskService(), providers),
+      ctx,
+    );
+
+    expect(asked).toEqual([42]);
   });
 });
