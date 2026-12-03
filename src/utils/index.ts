@@ -264,6 +264,56 @@ export const markTaskCompleted = (task: Task, timezone?: string) => {
   task.log = `Completed ${completedAt} (${timezone})`;
 };
 
+/**
+ * For a recurring task, calculate the next occurrence and return a rolled-forward copy.
+ * Returns null if the task has no recurrenceRule.
+ * The returned task has:
+ * - date set to the next occurrence
+ * - completed = false
+ * - calendarEventId cleared (new event needed)
+ * - log updated with completion timestamp
+ */
+export const rollForwardRecurringTask = async (
+  task: Task,
+  timezone?: string,
+): Promise<Task | null> => {
+  if (!task.recurrenceRule) return null;
+
+  const { RRule } = await import('rrule');
+
+  const now = new Date();
+  const completedAt = timezone
+    ? formatInTimeZone(now, timezone, 'yyyy-MM-dd HH:mm:ss')
+    : format(now, 'yyyy-MM-dd HH:mm:ss');
+
+  // Parse the task's current date as the dtstart for RRULE
+  const dtstart = task.date
+    ? new Date(`${task.date}T${task.time || '00:00'}:00Z`)
+    : now;
+
+  const rule = RRule.fromString(
+    `DTSTART:${dtstart
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}/, '')}\nRRULE:${task.recurrenceRule}`,
+  );
+
+  // Get the next occurrence after the current task date
+  const nextDate = rule.after(dtstart, false);
+
+  if (!nextDate) return null;
+
+  const nextDateStr = formatInTimeZone(nextDate, 'UTC', 'yyyy-MM-dd');
+
+  return {
+    ...task,
+    date: nextDateStr,
+    completed: false,
+    calendarEventId: undefined,
+    log: `Completed ${completedAt} (${timezone})`,
+  };
+};
+
 const calendarKeyboard = new InlineKeyboard()
   .text('Yes', 'cal_yes')
   .text('No', 'cal_no');
