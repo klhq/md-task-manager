@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { latestChangelogSection } from '../core/changelog.js';
 
 const ROOT = resolve(import.meta.dirname, '../../');
 const CHANGELOG_PATH = resolve(ROOT, 'CHANGELOG.md');
@@ -11,11 +12,7 @@ const PKG_PATH = resolve(ROOT, 'package.json');
 const raw = readFileSync(CHANGELOG_PATH, 'utf-8');
 const pkg = JSON.parse(readFileSync(PKG_PATH, 'utf-8')) as { version: string };
 
-// Split by version headers, take the first one
-const sections = raw.split(/(?=^## \d)/m);
-const latest =
-  sections.find((s) => s.startsWith('## '))?.trim() ??
-  'No changelog available.';
+const latest = latestChangelogSection(raw);
 
 mkdirSync(dirname(OUTPUT_PATH), { recursive: true });
 writeFileSync(
