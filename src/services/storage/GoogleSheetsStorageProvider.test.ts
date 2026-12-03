@@ -1,8 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 
+import logger from '../../core/logger.js';
 import type { Task } from '../../core/types.js';
 import { createFakeSheetsApi } from '../../testUtils/fakeSheetsApi.js';
-import { GoogleSheetsStorageProvider } from './GoogleSheetsStorageProvider.js';
+import {
+  type GoogleSheetsStoreParams,
+  GoogleSheetsTaskStore,
+} from './GoogleSheetsStorageProvider.js';
+import type { MetadataStore } from './metadataStore.js';
 
 const ID = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms';
 const EMAIL = 'bot@project.iam.gserviceaccount.com';
@@ -30,13 +35,37 @@ const task = (overrides: Partial<Task> = {}): Task => ({
 
 const sheet = createFakeSheetsApi();
 
-const makeProvider = (sheetName?: string) =>
-  new GoogleSheetsStorageProvider({
+const makeProvider = (
+  sheetName?: string,
+  extra: Partial<GoogleSheetsStoreParams> = {},
+) =>
+  new GoogleSheetsTaskStore({
     spreadsheetId: ID,
     sheetName,
     serviceAccountEmail: EMAIL,
     getAccessToken: async () => 'token',
+    ...extra,
   });
+
+/** A MetadataStore that records the calls it gets, in order. */
+const fakeMetadata = (initial: Record<string, unknown> = {}) => {
+  const calls: string[] = [];
+  const saved: Record<string, unknown>[] = [];
+  const store: MetadataStore = {
+    get: async () => {
+      calls.push('get');
+      return { timezone: 'Asia/Taipei', ...initial };
+    },
+    set: async (metadata) => {
+      calls.push('set');
+      saved.push({ ...metadata });
+    },
+    init: async () => {
+      calls.push('init');
+    },
+  };
+  return { store, calls, saved };
+};
 
 const failure = async (promise: Promise<unknown>): Promise<Error> => {
   try {
@@ -275,5 +304,123 @@ describe('the token', () => {
     await makeProvider().queryTasks();
 
     expect(seen[0]).toBe('Bearer token');
+  });
+});
+
+describe('with a MetadataStore', () => {
+  it('merges the stored metadata with the tags of the sheet and the task count, and the sheet wins', async () => {
+    sheet.rows = [
+      ['Completed', 'Task', 'Tags'],
+      ['FALSE', 'New', 'new, alpha'],
+    ];
+    const { store } = fakeMetadata({
+      tags: ['old'],
+      last_synced: '2026-01-01T00:00:00.000Z',
+    });
+
+    const { metadata } = await makeProvider(undefined, {
+      metadata: store,
+    }).queryTasks();
+
+    expect(metadata).toEqual({
+      timezone: 'Asia/Taipei',
+      tags: ['alpha', 'new'],
+      last_synced: '2026-01-01T00:00:00.000Z',
+      total_tasks: 1,
+    });
+  });
+
+  it('saves the metadata after the sheet write, stamped with the sorted tags and a sync time', async () => {
+    const { store, calls, saved } = fakeMetadata();
+
+    await makeProvider(undefined, { metadata: store }).saveTasks(
+      { uncompleted: [task({ tags: ['zeta', 'alpha'] })], completed: [] },
+      { timezone: 'UTC' },
+    );
+
+    expect(sheet.rows[1]).toContain('Write report');
+    expect(calls).toEqual(['set']);
+    expect(saved[0].tags).toEqual(['alpha', 'zeta']);
+    expect(Number.isNaN(Date.parse(String(saved[0].last_synced)))).toBe(false);
+  });
+
+  it('does not save the metadata when the sheet write fails', async () => {
+    const { store, calls } = fakeMetadata();
+    sheet.failWith = 500;
+
+    await failure(
+      makeProvider(undefined, { metadata: store }).saveTasks(
+        { uncompleted: [task()], completed: [] },
+        { timezone: 'UTC' },
+      ),
+    );
+
+    expect(calls).toEqual([]);
+  });
+
+  it('does not save the metadata when the save is refused', async () => {
+    const { store, calls } = fakeMetadata();
+
+    await failure(
+      makeProvider(undefined, { metadata: store }).saveTasks(
+        { uncompleted: [task({ date: 'bad' })], completed: [] },
+        { timezone: 'UTC' },
+      ),
+    );
+
+    expect(calls).toEqual([]);
+    expect(sheet.requests).toEqual([]);
+  });
+
+  it('initializes the metadata after the header row, and not when the header write fails', async () => {
+    const ok = fakeMetadata();
+    await makeProvider(undefined, { metadata: ok.store }).initTasks();
+    expect(sheet.rows[0]).toEqual(HEADER);
+    expect(ok.calls).toEqual(['init']);
+
+    const failed = fakeMetadata();
+    sheet.failWith = 500;
+    await failure(
+      makeProvider(undefined, { metadata: failed.store }).initTasks(),
+    );
+    expect(failed.calls).toEqual([]);
+  });
+});
+
+describe('the access hint', () => {
+  it('leaves a 403 or 404 as the original Google error when it is off', async () => {
+    for (const status of [403, 404]) {
+      sheet.failWith = status;
+
+      const error = await failure(
+        makeProvider(undefined, { accessHint: false }).queryTasks(),
+      );
+
+      expect(error.message).not.toContain('Editor');
+      expect(error.name).toBe('GoogleSheetsApiError');
+    }
+  });
+});
+
+describe('the log', () => {
+  it('names the user in the save line when given, and not otherwise', async () => {
+    const lines: string[] = [];
+    const spy = spyOn(logger, 'infoWithContext').mockImplementation((p) => {
+      lines.push(JSON.stringify(p));
+    });
+
+    await makeProvider(undefined, { userId: 31 }).saveTasks(
+      { uncompleted: [task()], completed: [] },
+      { timezone: 'UTC' },
+    );
+    await makeProvider().saveTasks(
+      { uncompleted: [task()], completed: [] },
+      { timezone: 'UTC' },
+    );
+    spy.mockRestore();
+
+    expect(lines[0]).toContain('"userId":31');
+    expect(lines[0]).toContain('GOOGLE_SHEETS_SAVE_TASKS');
+    expect(lines[1]).not.toContain('userId');
   });
 });

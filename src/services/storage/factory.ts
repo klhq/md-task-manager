@@ -7,7 +7,7 @@ import {
   isValidSpreadsheetId,
 } from '../../clients/googleSheets.js';
 import { GitHubStorageProvider } from './GitHubStorageProvider.js';
-import { GoogleSheetsStorageProvider } from './GoogleSheetsStorageProvider.js';
+import { GoogleSheetsTaskStore } from './GoogleSheetsStorageProvider.js';
 import { NotionStorageProvider } from './NotionStorageProvider.js';
 import type { IStorageProvider } from './types.js';
 
@@ -46,7 +46,7 @@ export const getStorageProvider = (): IStorageProvider => {
     }
 
     const account = loadServiceAccount();
-    cachedProvider = new GoogleSheetsStorageProvider({
+    cachedProvider = new GoogleSheetsTaskStore({
       spreadsheetId: extractSpreadsheetId(rawId),
       sheetName: process.env.GOOGLE_SHEETS_SHEET_NAME,
       getAccessToken: createSheetsTokenProvider(account),
