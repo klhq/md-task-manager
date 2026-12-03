@@ -13,7 +13,7 @@ import type { Metadata, Priority, Task, TaskData } from '../../core/types.js';
 import { validateTask } from '../../utils/validators.js';
 import { envMetadataStore, type MetadataStore } from './metadataStore.js';
 import { activeTags, assertSavable, stampMetadata } from './saveRules.js';
-import type { IStorageProvider } from './types.js';
+import type { TaskStore } from './types.js';
 
 export interface NotionStoreParams {
   databaseId: string;
@@ -235,7 +235,7 @@ export const buildNotionProperties = (
   };
 };
 
-export class NotionTaskStore implements IStorageProvider {
+export class NotionTaskStore implements TaskStore {
   private databaseId: string;
   private accessToken: string;
   private metadata: MetadataStore;

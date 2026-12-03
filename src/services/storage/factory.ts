@@ -9,11 +9,11 @@ import {
 import { GitHubTaskStore } from './GitHubStorageProvider.js';
 import { GoogleSheetsTaskStore } from './GoogleSheetsStorageProvider.js';
 import { NotionTaskStore } from './NotionStorageProvider.js';
-import type { IStorageProvider } from './types.js';
+import type { TaskStore } from './types.js';
 
-let cachedProvider: IStorageProvider | null = null;
+let cachedProvider: TaskStore | null = null;
 
-export const getStorageProvider = (): IStorageProvider => {
+export const getTaskStore = (): TaskStore => {
   if (cachedProvider) {
     return cachedProvider;
   }
@@ -60,6 +60,6 @@ export const getStorageProvider = (): IStorageProvider => {
   return cachedProvider;
 };
 
-export const resetStorageProvider = () => {
+export const resetTaskStore = () => {
   cachedProvider = null;
 };

@@ -1,10 +1,10 @@
 import type { Metadata, TaskData } from '../core/types.js';
-import { getStorageProvider } from './storage/factory.js';
+import { getTaskStore } from './storage/factory.js';
 
 export const queryTasks = async (): Promise<{
   metadata: Metadata;
   taskData: TaskData;
 }> => {
-  const provider = getStorageProvider();
+  const provider = getTaskStore();
   return provider.queryTasks();
 };

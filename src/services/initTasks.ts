@@ -1,6 +1,6 @@
-import { getStorageProvider } from './storage/factory.js';
+import { getTaskStore } from './storage/factory.js';
 
 export async function initTasks(): Promise<string | undefined> {
-  const provider = getStorageProvider();
+  const provider = getTaskStore();
   return provider.initTasks();
 }

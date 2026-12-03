@@ -13,7 +13,7 @@ import {
 } from '../markdownParser.js';
 import { envMetadataStore, type MetadataStore } from './metadataStore.js';
 import { assertSavable, stampMetadata } from './saveRules.js';
-import type { IStorageProvider } from './types.js';
+import type { TaskStore } from './types.js';
 
 export interface GitHubStoreOptions {
   /**
@@ -26,7 +26,7 @@ export interface GitHubStoreOptions {
   userId?: number | string;
 }
 
-export class GitHubTaskStore implements IStorageProvider {
+export class GitHubTaskStore implements TaskStore {
   private readonly metadata: MetadataStore;
   private readonly userId: number | string | undefined;
 

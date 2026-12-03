@@ -6,7 +6,7 @@ import type {
   CalendarEvent,
   CalendarProviders,
 } from '../services/calendarProviders.js';
-import type { IStorageProvider } from '../services/storage/types.js';
+import type { TaskStore } from '../services/storage/types.js';
 import type { SaveOptions, TaskService } from '../services/taskService.js';
 
 export interface FakeReply {
@@ -128,7 +128,7 @@ export const createFakeStorage = () => {
   let failure: Error | undefined;
   const saves: FakeStorageState[] = [];
 
-  const provider: IStorageProvider = {
+  const provider: TaskStore = {
     queryTasks: async () => {
       if (failure) throw failure;
       return structuredClone(state);
@@ -189,7 +189,7 @@ export const installFakeStorage = async (): Promise<FakeStorage> => {
   realFactory = real;
   mock.module(FACTORY_MODULE, () => ({
     ...real,
-    getStorageProvider: () => fake.provider,
+    getTaskStore: () => fake.provider,
   }));
   return fake;
 };

@@ -9,7 +9,7 @@ import {
 } from './googleSheetsTasks.js';
 import { envMetadataStore, type MetadataStore } from './metadataStore.js';
 import { activeTags, assertSavable, stampMetadata } from './saveRules.js';
-import type { IStorageProvider } from './types.js';
+import type { TaskStore } from './types.js';
 
 export interface GoogleSheetsStoreParams {
   spreadsheetId: string;
@@ -31,7 +31,7 @@ export interface GoogleSheetsStoreParams {
   accessHint?: boolean;
 }
 
-export class GoogleSheetsTaskStore implements IStorageProvider {
+export class GoogleSheetsTaskStore implements TaskStore {
   private readonly spreadsheetId: string;
   private readonly sheetName: string;
   private readonly getAccessToken: () => Promise<string>;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { getStorageProvider, resetStorageProvider } from './factory.js';
+import { getTaskStore, resetTaskStore } from './factory.js';
 import { GitHubTaskStore } from './GitHubStorageProvider.js';
 import { GoogleSheetsTaskStore } from './GoogleSheetsStorageProvider.js';
 import { NotionTaskStore } from './NotionStorageProvider.js';
@@ -9,12 +9,12 @@ describe('OSS Storage Factory', () => {
 
   afterEach(() => {
     process.env = { ...originalEnv };
-    resetStorageProvider();
+    resetTaskStore();
   });
 
   it('defaults to GitHubTaskStore', () => {
     delete process.env.STORAGE_PROVIDER;
-    const provider = getStorageProvider();
+    const provider = getTaskStore();
     expect(provider).toBeInstanceOf(GitHubTaskStore);
   });
 
@@ -23,7 +23,7 @@ describe('OSS Storage Factory', () => {
     process.env.NOTION_DATABASE_ID = 'a1b2c3d4e5f678901234567890abcdef';
     process.env.NOTION_TOKEN = 'ntn_1234567890abcdef';
 
-    const provider = getStorageProvider();
+    const provider = getTaskStore();
     expect(provider).toBeInstanceOf(NotionTaskStore);
   });
 
@@ -32,7 +32,7 @@ describe('OSS Storage Factory', () => {
     delete process.env.NOTION_DATABASE_ID;
     delete process.env.NOTION_TOKEN;
 
-    expect(() => getStorageProvider()).toThrow('Notion storage requires');
+    expect(() => getTaskStore()).toThrow('Notion storage requires');
   });
 
   it('returns GoogleSheetsTaskStore when STORAGE_PROVIDER=google_sheets and the id is set', () => {
@@ -42,20 +42,20 @@ describe('OSS Storage Factory', () => {
     process.env.GOOGLE_SHEETS_SPREADSHEET_ID =
       'https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit';
 
-    expect(getStorageProvider()).toBeInstanceOf(GoogleSheetsTaskStore);
+    expect(getTaskStore()).toBeInstanceOf(GoogleSheetsTaskStore);
   });
 
   it('throws naming GOOGLE_SHEETS_SPREADSHEET_ID when the id is missing', () => {
     process.env.STORAGE_PROVIDER = 'google_sheets';
     delete process.env.GOOGLE_SHEETS_SPREADSHEET_ID;
 
-    expect(() => getStorageProvider()).toThrow('GOOGLE_SHEETS_SPREADSHEET_ID');
+    expect(() => getTaskStore()).toThrow('GOOGLE_SHEETS_SPREADSHEET_ID');
   });
 
   it('throws when the id is not a spreadsheet id', () => {
     process.env.STORAGE_PROVIDER = 'google_sheets';
     process.env.GOOGLE_SHEETS_SPREADSHEET_ID = 'nope';
 
-    expect(() => getStorageProvider()).toThrow('GOOGLE_SHEETS_SPREADSHEET_ID');
+    expect(() => getTaskStore()).toThrow('GOOGLE_SHEETS_SPREADSHEET_ID');
   });
 });
