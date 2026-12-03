@@ -1,7 +1,7 @@
 import logger from '../core/logger.js';
 
-const NOTION_API_BASE = 'https://api.notion.com/v1';
-const NOTION_VERSION = '2022-06-28';
+export const NOTION_API_BASE = 'https://api.notion.com/v1';
+export const NOTION_VERSION = '2022-06-28';
 
 export interface NotionRichTextItem {
   type: 'text';
@@ -118,7 +118,7 @@ export const getNotionDatabaseTitle = (
   return plain.trim() || `Database ${db.id.replace(/-/g, '').slice(0, 6)}`;
 };
 
-const makeNotionRequest = async <T>(
+export const makeNotionRequest = async <T>(
   endpoint: string,
   token: string,
   options: RequestInit = {},
