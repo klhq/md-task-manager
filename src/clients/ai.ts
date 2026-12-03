@@ -159,21 +159,21 @@ export const generateAiTask = async (
   tags: string[],
   timezone: string,
 ): Promise<AiGenTask> => {
-  const { generateObject } = await import('ai');
+  const { generateText, Output } = await import('ai');
   const userPrompt = getUserPrompt(tags, userText);
   try {
-    const result = await generateObject({
+    const result = await generateText({
       model: await getModel(),
-      schema: aiTaskSchema,
+      output: Output.object({ schema: aiTaskSchema }),
       system: getSystemPrompt(timezone),
       prompt: userPrompt,
     });
 
-    if (!result.object) {
+    if (!result.output) {
       throw new Error('AI returned an empty response. Please try again.');
     }
 
-    const taskObj = result.object;
+    const taskObj = result.output;
     sanitizeTaskFormats(taskObj);
 
     logger.infoWithContext(
@@ -189,20 +189,20 @@ export const generateAiTask = async (
     const errMsg = error instanceof Error ? error.message : String(error);
     logger.warnWithContext({
       op: 'AI_API_ERROR',
-      message: `Initial generateObject failed, attempting fallback. Error: ${errMsg}`,
+      message: `Initial generateText failed, attempting fallback. Error: ${errMsg}`,
     });
 
     try {
-      const fallbackResult = await generateObject({
+      const fallbackResult = await generateText({
         model: await getModel(),
-        output: 'no-schema',
+        output: Output.json(),
         system:
           getSystemPrompt(timezone) +
           '\n\nReturn ONLY a valid JSON object matching the requested schema, with no markdown code blocks.',
         prompt: userPrompt,
       });
 
-      const taskObj = aiTaskSchema.parse(fallbackResult.object) as AiGenTask;
+      const taskObj = aiTaskSchema.parse(fallbackResult.output) as AiGenTask;
       sanitizeTaskFormats(taskObj);
 
       logger.infoWithContext(

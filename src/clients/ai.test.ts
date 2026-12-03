@@ -16,9 +16,9 @@ const realAi = { ...(await import(AI_MODULE)) };
 const systemPrompts: string[] = [];
 mock.module(AI_MODULE, () => ({
   ...realAi,
-  generateObject: async ({ system }: { system: string }) => {
+  generateText: async ({ system }: { system: string }) => {
     systemPrompts.push(system);
-    return { object: { name: 'Task' } };
+    return { output: { name: 'Task' } };
   },
 }));
 
