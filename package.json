@@ -4,21 +4,53 @@
   "description": "Telegram bot that manages tasks in a Markdown file with AI parsing, Google Calendar sync, and GitHub storage",
   "type": "module",
   "exports": {
-    "./core/*": "./src/core/*.ts",
+    "./core/*": {
+      "types": "./src/core/*.ts",
+      "bun": "./src/core/*.ts",
+      "default": "./dist/core/*.js"
+    },
     "./core/*.test": null,
-    "./commands/*": "./src/commands/*.ts",
+    "./commands/*": {
+      "types": "./src/commands/*.ts",
+      "bun": "./src/commands/*.ts",
+      "default": "./dist/commands/*.js"
+    },
     "./commands/*.test": null,
-    "./actions/*": "./src/actions/*.ts",
+    "./actions/*": {
+      "types": "./src/actions/*.ts",
+      "bun": "./src/actions/*.ts",
+      "default": "./dist/actions/*.js"
+    },
     "./actions/*.test": null,
-    "./scenes/*": "./src/scenes/*.ts",
+    "./scenes/*": {
+      "types": "./src/scenes/*.ts",
+      "bun": "./src/scenes/*.ts",
+      "default": "./dist/scenes/*.js"
+    },
     "./scenes/*.test": null,
-    "./clients/*": "./src/clients/*.ts",
+    "./clients/*": {
+      "types": "./src/clients/*.ts",
+      "bun": "./src/clients/*.ts",
+      "default": "./dist/clients/*.js"
+    },
     "./clients/*.test": null,
-    "./services/*": "./src/services/*.ts",
+    "./services/*": {
+      "types": "./src/services/*.ts",
+      "bun": "./src/services/*.ts",
+      "default": "./dist/services/*.js"
+    },
     "./services/*.test": null,
-    "./views/*": "./src/views/*.ts",
+    "./views/*": {
+      "types": "./src/views/*.ts",
+      "bun": "./src/views/*.ts",
+      "default": "./dist/views/*.js"
+    },
     "./views/*.test": null,
-    "./routes/*": "./src/routes/*.ts",
+    "./routes/*": {
+      "types": "./src/routes/*.ts",
+      "bun": "./src/routes/*.ts",
+      "default": "./dist/routes/*.js"
+    },
     "./routes/*.test": null,
     "./testUtils/*": "./src/testUtils/*.ts",
     "./testUtils/*.test": null
@@ -36,7 +68,8 @@
     "format": "biome format --write src/",
     "set:webhook": "bun --env-file=.env src/scripts/tg/setWebhook.ts",
     "get:webhook": "bun --env-file=.env src/scripts/tg/getWebhookInfo.ts",
-    "clear:updates": "bun --env-file=.env src/scripts/tg/clearUpdate.ts"
+    "clear:updates": "bun --env-file=.env src/scripts/tg/clearUpdate.ts",
+    "build:dist": "bun src/scripts/generateChangelog.ts && tsc -p tsconfig.build.json"
   },
   "keywords": [
     "telegram-bot",
