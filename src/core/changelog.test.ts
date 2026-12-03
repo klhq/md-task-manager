@@ -50,11 +50,10 @@ describe('latestChangelogSection', () => {
     );
   });
 
-  it.each([
-    'oss',
-    'pro',
-  ])('takes the first release heading of the real %s CHANGELOG.md', (pkg) => {
-    const path = join(import.meta.dir, '..', '..', '..', pkg, 'CHANGELOG.md');
+  // packages/oss is mirrored as a standalone repo, so this reads only its own
+  // CHANGELOG.md. The pro CHANGELOG.md is checked in a pro test.
+  it('takes the first release heading of the real CHANGELOG.md', () => {
+    const path = join(import.meta.dir, '..', '..', 'CHANGELOG.md');
     const raw = readFileSync(path, 'utf8');
     const firstHeading = raw.split('\n').find((l) => l.startsWith('## '));
 
