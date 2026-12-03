@@ -39,7 +39,7 @@ Your tasks live in a **Markdown file in your own GitHub repo** — not locked in
 
 - **Just type naturally** — *"Buy milk tomorrow at 3pm #shopping"* → AI extracts title, date, time, duration, description, and links automatically
 - **Your data, your choice** — Store tasks in a GitHub Markdown table or a Notion database, editable anywhere
-- **Google Calendar sync** — Events created/updated/deleted automatically when tasks change
+- **Google Calendar sync** — Events created/updated/deleted automatically when tasks change, and an event that overlaps one already on your calendar is flagged before you add it
 - **Multi-provider AI** — Choose Gemini, OpenAI, Anthropic, or any OpenAI-compatible provider (Groq, Together, Ollama, DeepInfra)
 - **Smart task picker** — Inline keyboard for completing, editing, and removing tasks
 - **Recurring tasks** — Completing one moves it to its next date and offers to update your calendar
@@ -134,6 +134,7 @@ Instead of `GOOGLE_CALENDAR_CREDENTIALS_PATH`, set:
 | `/add <text>` | Add task with natural language — *"Meeting tomorrow 3pm for 2h #work"* |
 | `/list` | List pending tasks (`/list all` for all, `/list #tag` to filter) |
 | `/today` | Today's tasks |
+| `/search <keyword>` | Search task names and descriptions |
 | `/complete` | Mark task as done (inline picker or `/complete Task Name`) |
 | `/edit` | Edit task fields interactively (inline picker or `/edit Task Name`) |
 | `/remove` | Remove a task (inline picker or `/remove Task Name`) |
