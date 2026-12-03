@@ -30,7 +30,7 @@ describe('/search (characterization)', () => {
 
     expect(replies).toEqual([
       {
-        text: 'Usage: /search <keyword>\nExample: /search meeting',
+        text: '🔍 Usage: /search <keyword>\n\nSearches task names and descriptions.',
         options: undefined,
       },
     ]);
@@ -47,10 +47,35 @@ describe('/search (characterization)', () => {
 
     await searchCommand(ctx);
 
-    expect(replies[0].text).toContain('🔍 *Search results for "meeting":*');
+    expect(replies[0].text).toStartWith(
+      '🔍 *Search: "meeting"* \\(1 result\\)\n\n',
+    );
     expect(replies[0].text).toContain('Team Meeting');
     expect(replies[0].text).not.toContain('Groceries');
     expect(replies[0].options?.parse_mode).toBe('MarkdownV2');
+  });
+
+  it('counts several results with the plural', async () => {
+    storage.seed({
+      uncompleted: [createTask({ name: 'Milk run' })],
+      completed: [createTask({ name: 'Oat milk', completed: true })],
+    });
+    const { ctx, replies } = createFakeCtx({ text: '/search milk' });
+
+    await searchCommand(ctx);
+
+    expect(replies[0].text).toStartWith(
+      '🔍 *Search: "milk"* \\(2 results\\)\n\n',
+    );
+  });
+
+  it('escapes MarkdownV2 characters in the keyword', async () => {
+    storage.seed({ uncompleted: [createTask({ name: 'v1.2 release' })] });
+    const { ctx, replies } = createFakeCtx({ text: '/search v1.2' });
+
+    await searchCommand(ctx);
+
+    expect(replies[0].text).toStartWith('🔍 *Search: "v1\\.2"*');
   });
 
   it('searches the description as well as the name', async () => {
@@ -77,7 +102,7 @@ describe('/search (characterization)', () => {
     await searchCommand(ctx);
 
     expect(replies).toEqual([
-      { text: 'No tasks found matching "undefined".', options: undefined },
+      { text: '🔍 No tasks found matching "undefined".', options: undefined },
     ]);
   });
 
@@ -125,7 +150,7 @@ describe('/search (characterization)', () => {
     await searchCommand(ctx);
 
     expect(replies).toEqual([
-      { text: 'No tasks found matching "meeting".', options: undefined },
+      { text: '🔍 No tasks found matching "meeting".', options: undefined },
     ]);
   });
 

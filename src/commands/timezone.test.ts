@@ -227,3 +227,72 @@ describe('/mytimezone when Telegram rejects the answer', () => {
     ]);
   });
 });
+
+describe('timezone change hook (onTimezoneSet)', () => {
+  const buildWithHook = (failWith?: Error) => {
+    const calls: Array<{ userId: number; timezone: string }> = [];
+    const commands = createTimezoneCommands({
+      tasks: createSingleUserTaskService(),
+      onTimezoneSet: async (userId, timezone) => {
+        if (failWith) throw failWith;
+        calls.push({ userId, timezone });
+      },
+    });
+    return { calls, ...commands };
+  };
+
+  it('is called with the sender and the timezone when the first timezone is set', async () => {
+    storage.seed({});
+    const { calls, applyTimezone } = buildWithHook();
+    const { ctx, replies } = createFakeCtx({ userId: 42 });
+
+    await applyTimezone(ctx, 'Asia/Taipei');
+
+    expect(calls).toEqual([{ userId: 42, timezone: 'Asia/Taipei' }]);
+    expect(replies[0].text).toBe('✅ Timezone set to: *Asia/Taipei*');
+  });
+
+  it('is called once after the tasks are converted to a new timezone', async () => {
+    storage.seed({
+      uncompleted: [
+        createTask({ name: 'Standup', date: '2026-06-16', time: '10:00' }),
+      ],
+      metadata: { timezone: 'UTC' },
+    });
+    const { calls, applyTimezone } = buildWithHook();
+    const { ctx } = createFakeCtx({ userId: 42 });
+
+    await applyTimezone(ctx, 'Asia/Taipei');
+
+    expect(calls).toEqual([{ userId: 42, timezone: 'Asia/Taipei' }]);
+    expect(storage.saves[0].taskData.uncompleted[0].time).toBe('18:00');
+  });
+
+  it('is not called for an invalid timezone, an unchanged one or a failed read', async () => {
+    storage.seed({ metadata: { timezone: 'Asia/Taipei' } });
+    const { calls, applyTimezone } = buildWithHook();
+
+    await applyTimezone(createFakeCtx().ctx, 'Mars/Olympus');
+    await applyTimezone(createFakeCtx().ctx, 'Asia/Taipei');
+    storage.failWith(new Error('storage down'));
+    await applyTimezone(createFakeCtx().ctx, 'Europe/Paris');
+
+    expect(calls).toEqual([]);
+  });
+
+  it('tells the user when the hook fails, after the tasks were saved', async () => {
+    storage.seed({});
+    const { applyTimezone } = buildWithHook(new Error('db down'));
+    const { ctx, replies } = createFakeCtx();
+
+    await applyTimezone(ctx, 'Asia/Taipei');
+
+    expect(storage.saves[0].metadata.timezone).toBe('Asia/Taipei');
+    expect(replies).toEqual([
+      {
+        text: '❌ Failed to update timezone. Please try again.',
+        options: undefined,
+      },
+    ]);
+  });
+});

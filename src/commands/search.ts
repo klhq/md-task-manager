@@ -18,7 +18,9 @@ export const createSearchCommand =
       const arg = extractArg(text, Command.SEARCH).trim();
 
       if (!arg) {
-        return ctx.reply('Usage: /search <keyword>\nExample: /search meeting');
+        return ctx.reply(
+          '🔍 Usage: /search <keyword>\n\nSearches task names and descriptions.',
+        );
       }
 
       const words = arg.toLowerCase().split(/\s+/);
@@ -32,11 +34,11 @@ export const createSearchCommand =
       });
 
       if (matches.length === 0) {
-        return ctx.reply(`No tasks found matching "${arg}".`);
+        return ctx.reply(`🔍 No tasks found matching "${arg}".`);
       }
 
       const escaped = escapeMarkdownV2(arg);
-      const message = `🔍 *Search results for "${escaped}":*\n\n${formatTaskListStr(matches, true)}`;
+      const message = `🔍 *Search: "${escaped}"* \\(${matches.length} result${matches.length > 1 ? 's' : ''}\\)\n\n${formatTaskListStr(matches, true)}`;
 
       await ctx.reply(message, { parse_mode: 'MarkdownV2' });
     } catch (error) {

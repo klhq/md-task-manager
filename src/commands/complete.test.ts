@@ -8,6 +8,7 @@ import {
   setSystemTime,
 } from 'bun:test';
 import { Command } from '../core/config.js';
+import { createInMemoryCalendarOpsStore } from '../services/calendarOpsStore.js';
 import {
   createFakeCtx,
   createRecordingTaskService,
@@ -29,8 +30,10 @@ const { createSingleUserTaskService } = await import(
 
 // Behavior tests run the whole stack: command, single-user TaskService,
 // the real queryTasks and an in-memory storage provider.
+const calendarOps = createInMemoryCalendarOpsStore();
 const completeCommand = createCompleteCommand({
   tasks: createSingleUserTaskService(),
+  calendarOps,
 });
 
 beforeEach(() => {
@@ -124,7 +127,7 @@ describe('createCompleteCommand', () => {
     });
     const { ctx } = createFakeCtx({ text: '/complete Buy milk', userId: 42 });
 
-    await createCompleteCommand({ tasks: service })(ctx);
+    await createCompleteCommand({ tasks: service, calendarOps })(ctx);
 
     expect(queries).toEqual([42]);
     expect(saves.map((save) => save.userId)).toEqual([42]);
@@ -136,7 +139,7 @@ describe('createCompleteCommand', () => {
     });
     const { ctx } = createFakeCtx({ text: '/complete', userId: 42 });
 
-    await createCompleteCommand({ tasks: service })(ctx);
+    await createCompleteCommand({ tasks: service, calendarOps })(ctx);
 
     expect(queries).toEqual([42]);
   });
@@ -161,5 +164,187 @@ describe('/complete when Telegram rejects the answer', () => {
         options: undefined,
       },
     ]);
+  });
+});
+
+describe('/complete on a recurring task', () => {
+  const USER = 42;
+  const completions: Array<{ userId: number; name: string; rule: string }> = [];
+  const command = createCompleteCommand({
+    tasks: createSingleUserTaskService(),
+    calendarOps,
+    recordCompletion: (userId, name, rule) => {
+      completions.push({ userId, name, rule });
+    },
+  });
+  const standup = (overrides: Parameters<typeof createTask>[0] = {}) =>
+    createTask({
+      name: 'Standup',
+      recurrenceRule: 'FREQ=DAILY',
+      date: '2026-06-16', // a Tuesday
+      ...overrides,
+    });
+  const run = async (name = 'Standup') => {
+    const fake = createFakeCtx({ text: `/complete ${name}`, userId: USER });
+    await command(fake.ctx);
+    return fake;
+  };
+
+  beforeEach(async () => {
+    completions.length = 0;
+    await calendarOps.clear(USER);
+    await calendarOps.clear(1);
+  });
+
+  it('moves the task to its next date and says which day it is', async () => {
+    storage.seed({ uncompleted: [standup()], metadata: { timezone: 'UTC' } });
+
+    const { replies } = await run();
+
+    expect(replies).toEqual([
+      {
+        text: '🔁 Completed: Standup\nNext: 2026-06-17 (Wednesday)',
+        options: undefined,
+      },
+    ]);
+    const saved = storage.saves[0].taskData;
+    expect(saved.completed).toEqual([]);
+    expect(saved.uncompleted[0]).toMatchObject({
+      name: 'Standup',
+      date: '2026-06-17',
+      completed: false,
+      recurrenceRule: 'FREQ=DAILY',
+    });
+    expect(saved.uncompleted[0].log).toMatch(
+      /^Completed \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \(UTC\)$/,
+    );
+  });
+
+  it('records the completion for the sender through the hook', async () => {
+    storage.seed({ uncompleted: [standup()], metadata: { timezone: 'UTC' } });
+
+    await run();
+
+    expect(completions).toEqual([
+      { userId: USER, name: 'Standup', rule: 'FREQ=DAILY' },
+    ]);
+  });
+
+  it("records the task's own recurrence rule", async () => {
+    storage.seed({
+      uncompleted: [
+        standup({
+          name: 'Gym',
+          date: '2026-06-15', // a Monday
+          recurrenceRule: 'FREQ=WEEKLY;BYDAY=MO',
+        }),
+      ],
+      metadata: { timezone: 'UTC' },
+    });
+
+    await run('Gym');
+
+    expect(completions).toEqual([
+      { userId: USER, name: 'Gym', rule: 'FREQ=WEEKLY;BYDAY=MO' },
+    ]);
+  });
+
+  it('works without a hook', async () => {
+    storage.seed({ uncompleted: [standup()], metadata: { timezone: 'UTC' } });
+    const fake = createFakeCtx({ text: '/complete Standup' });
+
+    await createCompleteCommand({
+      tasks: createSingleUserTaskService(),
+      calendarOps,
+    })(fake.ctx);
+
+    expect(fake.replies[0].text).toStartWith('🔁 Completed: Standup');
+  });
+
+  it('records nothing for a task that does not repeat', async () => {
+    storage.seed({
+      uncompleted: [createTask({ name: 'Pay rent' })],
+      metadata: { timezone: 'UTC' },
+    });
+
+    await run('Pay rent');
+
+    expect(completions).toEqual([]);
+  });
+
+  it('offers to add the next occurrence to the calendar when it has a time', async () => {
+    storage.seed({
+      uncompleted: [standup({ time: '10:00' })],
+      metadata: { timezone: 'UTC' },
+    });
+
+    const { replies } = await run();
+
+    expect(replies).toHaveLength(2);
+    expect(replies[1].text).toBe('Add next occurrence to Google Calendar?');
+    expect(replies[1].options).toHaveProperty('reply_markup');
+    expect(await calendarOps.get(USER)).toEqual([
+      { type: 'add', taskName: 'Standup' },
+    ]);
+    expect(await calendarOps.get(1)).toBeUndefined();
+  });
+
+  it('offers to move the calendar event: remove the old one and add the new one', async () => {
+    storage.seed({
+      uncompleted: [standup({ time: '10:00', calendarEventId: 'evt-1' })],
+      metadata: { timezone: 'UTC' },
+    });
+
+    const { replies } = await run();
+
+    expect(replies[1].text).toBe('Update Google Calendar for next occurrence?');
+    expect(await calendarOps.get(USER)).toEqual([
+      { type: 'remove', taskName: 'Standup', calendarEventId: 'evt-1' },
+      { type: 'add', taskName: 'Standup' },
+    ]);
+    expect(
+      storage.saves[0].taskData.uncompleted[0].calendarEventId,
+    ).toBeUndefined();
+  });
+
+  it('only offers to remove the old event when the task has no time', async () => {
+    storage.seed({
+      uncompleted: [standup({ calendarEventId: 'evt-1' })],
+      metadata: { timezone: 'UTC' },
+    });
+
+    const { replies } = await run();
+
+    expect(replies[1].text).toBe('Update Google Calendar for next occurrence?');
+    expect(await calendarOps.get(USER)).toEqual([
+      { type: 'remove', taskName: 'Standup', calendarEventId: 'evt-1' },
+    ]);
+  });
+
+  it('asks nothing about the calendar when there is no event and no time', async () => {
+    storage.seed({ uncompleted: [standup()], metadata: { timezone: 'UTC' } });
+
+    const { replies } = await run();
+
+    expect(replies).toHaveLength(1);
+    expect(await calendarOps.get(USER)).toBeUndefined();
+  });
+
+  it('completes the task for good when its rule has no next date', async () => {
+    storage.seed({
+      uncompleted: [standup({ recurrenceRule: 'FREQ=DAILY;COUNT=1' })],
+      metadata: { timezone: 'UTC' },
+    });
+
+    const { replies } = await run();
+
+    expect(replies).toEqual([
+      { text: '✅ Completed: Standup', options: undefined },
+    ]);
+    expect(storage.saves[0].taskData.uncompleted[0]).toMatchObject({
+      date: '2026-06-16',
+      completed: true,
+    });
+    expect(completions).toEqual([]);
   });
 });

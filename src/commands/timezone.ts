@@ -8,7 +8,20 @@ import type { TaskService } from '../services/taskService.js';
 import { extractArg } from '../utils/index.js';
 import { getNoTextMessage } from '../views/generalView.js';
 
-export const createTimezoneCommands = ({ tasks }: { tasks: TaskService }) => {
+export interface TimezoneCommandDeps {
+  tasks: TaskService;
+  /**
+   * Runs after a new timezone has been saved with the tasks, for example to
+   * copy it to a users table. A failure is reported to the user as a failed
+   * update, as the tasks are already saved at that point.
+   */
+  onTimezoneSet?: (userId: number, timezone: string) => Promise<void>;
+}
+
+export const createTimezoneCommands = ({
+  tasks,
+  onTimezoneSet,
+}: TimezoneCommandDeps) => {
   const myTimezoneCommand = async (ctx: BotContext) => {
     try {
       ctx.chatAction = 'typing';
@@ -65,6 +78,7 @@ export const createTimezoneCommands = ({ tasks }: { tasks: TaskService }) => {
 
       if (!oldTimezone) {
         await tasks.save(ctx.from!.id, taskData, metadata);
+        await onTimezoneSet?.(ctx.from!.id, timezone);
         return ctx.reply(`✅ Timezone set to: *${timezone}*`, {
           parse_mode: 'Markdown',
         });
@@ -93,6 +107,7 @@ export const createTimezoneCommands = ({ tasks }: { tasks: TaskService }) => {
       });
 
       await tasks.save(ctx.from!.id, taskData, metadata);
+      await onTimezoneSet?.(ctx.from!.id, timezone);
 
       await ctx.reply(
         `✅ Timezone updated to: *${timezone}*\n\nAll task dates and times have been converted to the new timezone.`,

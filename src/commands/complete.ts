@@ -1,12 +1,16 @@
 import { generateTaskPickerKeyboard } from '../actions/taskPicker.js';
 import { Command } from '../core/config.js';
+import type { CalendarOpSession } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
+import type { CalendarOpsStore } from '../services/calendarOpsStore.js';
 import type { TaskService } from '../services/taskService.js';
 import {
   extractArg,
   findTaskIdxByName,
   logAndReplyError,
   markTaskCompleted,
+  promptCalendarAction,
+  rollForwardRecurringTask,
 } from '../utils/index.js';
 import {
   getNoTextMessage,
@@ -14,8 +18,23 @@ import {
   TASK_NOT_FOUND_MESSAGE,
 } from '../views/generalView.js';
 
+export interface CompleteCommandDeps {
+  tasks: TaskService;
+  calendarOps: CalendarOpsStore;
+  /**
+   * Called after a recurring task has been rolled forward, for example to keep
+   * a completion history. It must not block the reply, so it returns nothing
+   * to wait for and has to handle its own failures.
+   */
+  recordCompletion?: (
+    userId: number,
+    taskName: string,
+    recurrenceRule: string,
+  ) => void;
+}
+
 export const createCompleteCommand =
-  ({ tasks }: { tasks: TaskService }) =>
+  ({ tasks, calendarOps, recordCompletion }: CompleteCommandDeps) =>
   async (ctx: BotContext) => {
     try {
       ctx.chatAction = 'typing';
@@ -46,10 +65,55 @@ export const createCompleteCommand =
         return ctx.reply(TASK_NOT_FOUND_MESSAGE);
       }
 
-      markTaskCompleted(taskData.uncompleted[taskIdx], metadata.timezone);
-      await tasks.save(ctx.from!.id, taskData, metadata);
+      const task = taskData.uncompleted[taskIdx];
+      const rolledForward = await rollForwardRecurringTask(
+        task,
+        metadata.timezone,
+      );
 
-      await ctx.reply(`✅ Completed: ${arg}`);
+      if (rolledForward) {
+        // Recurring task: replace with the rolled-forward version
+        const oldCalendarEventId = task.calendarEventId;
+        taskData.uncompleted[taskIdx] = rolledForward;
+        await tasks.save(ctx.from!.id, taskData, metadata);
+
+        recordCompletion?.(ctx.from!.id, task.name, task.recurrenceRule!);
+
+        const nextDay = new Date(
+          `${rolledForward.date}T00:00:00Z`,
+        ).toLocaleDateString('en-US', { weekday: 'long' });
+        await ctx.reply(
+          `🔁 Completed: ${arg}\nNext: ${rolledForward.date} (${nextDay})`,
+        );
+
+        // Calendar: prompt to remove the old event and add the new one
+        const ops: CalendarOpSession[] = [];
+        if (oldCalendarEventId) {
+          ops.push({
+            type: 'remove',
+            taskName: task.name,
+            calendarEventId: oldCalendarEventId,
+          });
+        }
+        if (rolledForward.date && rolledForward.time) {
+          ops.push({ type: 'add', taskName: rolledForward.name });
+        }
+        if (ops.length > 0) {
+          await promptCalendarAction(
+            ctx,
+            oldCalendarEventId
+              ? 'Update Google Calendar for next occurrence?'
+              : 'Add next occurrence to Google Calendar?',
+            ops,
+            calendarOps,
+          );
+        }
+      } else {
+        // Non-recurring task: normal complete
+        markTaskCompleted(task, metadata.timezone);
+        await tasks.save(ctx.from!.id, taskData, metadata);
+        await ctx.reply(`✅ Completed: ${arg}`);
+      }
     } catch (error) {
       logAndReplyError(
         ctx,

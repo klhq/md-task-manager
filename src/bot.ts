@@ -69,7 +69,10 @@ opComposer.use(allowlist);
 
 opComposer.command(Command.ADD, addCommand);
 opComposer.command(Command.LIST, createListCommand({ tasks }));
-opComposer.command(Command.COMPLETE, createCompleteCommand({ tasks }));
+opComposer.command(
+  Command.COMPLETE,
+  createCompleteCommand({ tasks, calendarOps }),
+);
 opComposer.command(Command.EDIT, (ctx) => editCommand(ctx, enterEditScene));
 opComposer.command(Command.REMOVE, createRemoveCommand({ tasks, calendarOps }));
 opComposer.command(
