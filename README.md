@@ -20,7 +20,7 @@ A Telegram bot that turns natural language into organized tasks — stored in a 
 
 <p align="center">
   <img src="https://img.shields.io/badge/AI-Gemini%20%7C%20OpenAI%20%7C%20Anthropic-blueviolet" />
-  <img src="https://img.shields.io/badge/Storage-GitHub%20Markdown-181717?logo=github" />
+  <img src="https://img.shields.io/badge/Storage-GitHub%20%7C%20Notion%20%7C%20Sheets-181717?logo=github" />
   <img src="https://img.shields.io/badge/Calendar-Google%20Calendar-4285F4?logo=google-calendar" />
 </p>
 
@@ -38,7 +38,7 @@ Your tasks live in a **Markdown file in your own GitHub repo** — not locked in
 ## Features
 
 - **Just type naturally** — *"Buy milk tomorrow at 3pm #shopping"* → AI extracts title, date, time, duration, description, and links automatically
-- **Your data, your choice** — Store tasks in a GitHub Markdown table or a Notion database, editable anywhere
+- **Your data, your choice** — Store tasks in a GitHub Markdown table, a Notion database or a Google Sheet, editable anywhere
 - **Google Calendar sync** — Events created/updated/deleted automatically when tasks change, and an event that overlaps one already on your calendar is flagged before you add it
 - **Multi-provider AI** — Choose Gemini, OpenAI, Anthropic, or any OpenAI-compatible provider (Groq, Together, Ollama, DeepInfra)
 - **Smart task picker** — Inline keyboard for completing, editing, and removing tasks
@@ -63,7 +63,7 @@ The AI extraction layer works with a wide range of models, including smaller or 
 |  | Self-hosted (this repo) | Pro ([@LazyMdTaskBot](https://t.me/LazyMdTaskBot)) |
 |:--|:--|:--|
 | Users | Single-user (allowlist) | Public (blocklist moderation) |
-| Storage | GitHub Markdown / Notion DB (`.env`) | GitHub App + Notion OAuth + Cloud DB |
+| Storage | GitHub Markdown / Notion DB / Google Sheets (`.env`) | GitHub App + Notion OAuth + Google Sheets OAuth + Cloud DB |
 | Calendar | Service account | Per-user OAuth |
 | Caching | None | Redis |
 | Notifications | Vercel cron | QStash hourly cron |
@@ -100,11 +100,13 @@ bun run dev
 |:---------|:------------|:---------|
 | `TELEGRAM_BOT_TOKEN` | Bot token from BotFather | Yes |
 | `TELEGRAM_BOT_ALLOWLIST` | Comma-separated Telegram user IDs | Yes |
-| `STORAGE_PROVIDER` | `github` (default) or `notion` | Optional |
+| `STORAGE_PROVIDER` | `github` (default), `notion` or `google_sheets` | Optional |
 | `PROVIDER_API_KEY` | GitHub Personal Access Token | If `STORAGE_PROVIDER=github` |
 | `FILE_PATH` | Full URL to your task file on GitHub | If `STORAGE_PROVIDER=github` |
 | `NOTION_TOKEN` | Notion internal connection token | If `STORAGE_PROVIDER=notion` |
 | `NOTION_DATABASE_ID` | Notion Database ID (32 hex characters) or URL | If `STORAGE_PROVIDER=notion` |
+| `GOOGLE_SHEETS_SPREADSHEET_ID` | Spreadsheet ID or its URL | If `STORAGE_PROVIDER=google_sheets` |
+| `GOOGLE_SHEETS_SHEET_NAME` | Tab to use (the first tab if empty) | No |
 | `AI_PROVIDER` | `gemini`, `openai`, or `anthropic` | Yes |
 | `AI_MODEL` | Model name (e.g., `gemini-2.5-flash`, `gpt-4o`) | Yes |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini API key | If `gemini` |
@@ -116,6 +118,19 @@ bun run dev
 | `GITHUB_WEBHOOK_SECRET` | GitHub push notification verification | Optional |
 | `GOOGLE_CALENDAR_ID` | Calendar ID for sync | Optional |
 | `GOOGLE_CALENDAR_CREDENTIALS_PATH` | Service account JSON (local dev) | Optional |
+
+<details>
+<summary><strong>Google Sheets storage</strong></summary>
+
+The bot signs in with the same Google service account as the calendar, so set `GOOGLE_CALENDAR_CREDENTIALS_PATH` (or the three `GOOGLE_CALENDAR_*` variables below) first. Then:
+
+1. Create a spreadsheet and copy its ID or URL into `GOOGLE_SHEETS_SPREADSHEET_ID`.
+2. Share the spreadsheet with the service account's e-mail address (`client_email` in its JSON file) as **Editor**.
+3. Turn on the **Google Sheets API** for the service account's Cloud project.
+4. Set `STORAGE_PROVIDER=google_sheets`.
+
+The first row holds the column headers. An empty sheet gets them on first use, and a first row that already has content is left alone. If the bot answers with an HTTP 403 or 404 error, the sheet is not shared with the service account yet.
+</details>
 
 <details>
 <summary><strong>Vercel deployment (Google Calendar)</strong></summary>
