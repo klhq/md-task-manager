@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { getStorageProvider, resetStorageProvider } from './factory.js';
-import { GitHubStorageProvider } from './GitHubStorageProvider.js';
+import { GitHubTaskStore } from './GitHubStorageProvider.js';
 import { GoogleSheetsTaskStore } from './GoogleSheetsStorageProvider.js';
 import { NotionTaskStore } from './NotionStorageProvider.js';
 
@@ -12,10 +12,10 @@ describe('OSS Storage Factory', () => {
     resetStorageProvider();
   });
 
-  it('defaults to GitHubStorageProvider', () => {
+  it('defaults to GitHubTaskStore', () => {
     delete process.env.STORAGE_PROVIDER;
     const provider = getStorageProvider();
-    expect(provider).toBeInstanceOf(GitHubStorageProvider);
+    expect(provider).toBeInstanceOf(GitHubTaskStore);
   });
 
   it('returns NotionTaskStore when STORAGE_PROVIDER=notion and env vars are set', () => {

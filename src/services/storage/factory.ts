@@ -6,7 +6,7 @@ import {
   extractSpreadsheetId,
   isValidSpreadsheetId,
 } from '../../clients/googleSheets.js';
-import { GitHubStorageProvider } from './GitHubStorageProvider.js';
+import { GitHubTaskStore } from './GitHubStorageProvider.js';
 import { GoogleSheetsTaskStore } from './GoogleSheetsStorageProvider.js';
 import { NotionTaskStore } from './NotionStorageProvider.js';
 import type { IStorageProvider } from './types.js';
@@ -56,7 +56,7 @@ export const getStorageProvider = (): IStorageProvider => {
   }
 
   // Default: GitHub
-  cachedProvider = new GitHubStorageProvider();
+  cachedProvider = new GitHubTaskStore();
   return cachedProvider;
 };
 

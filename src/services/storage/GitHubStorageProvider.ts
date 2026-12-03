@@ -11,15 +11,36 @@ import {
   deserializeTaskMarkdown,
   serializeTaskMarkdown,
 } from '../markdownParser.js';
+import { envMetadataStore, type MetadataStore } from './metadataStore.js';
 import { assertSavable, stampMetadata } from './saveRules.js';
 import type { IStorageProvider } from './types.js';
 
-export class GitHubStorageProvider implements IStorageProvider {
+export interface GitHubStoreOptions {
+  /**
+   * A copy of the metadata for a host that keeps one beside the file. The file
+   * stays the source: it is never read from here, and a failed copy does not
+   * fail a save. Left out, nothing is kept.
+   */
+  metadata?: MetadataStore;
+  /** Named in the log lines. */
+  userId?: number | string;
+}
+
+export class GitHubTaskStore implements IStorageProvider {
+  private readonly metadata: MetadataStore;
+  private readonly userId: number | string | undefined;
+
   /**
    * The file to use. Without one, the file in FILE_PATH is looked up when it is
    * first needed, so a missing FILE_PATH fails where it always did.
    */
-  constructor(private readonly access?: GitHubFileAccess) {}
+  constructor(
+    private readonly access?: GitHubFileAccess,
+    options: GitHubStoreOptions = {},
+  ) {
+    this.metadata = options.metadata ?? envMetadataStore;
+    this.userId = options.userId;
+  }
 
   private fileAccess(): GitHubFileAccess {
     return this.access ?? getGitHubFileAccess();
@@ -49,7 +70,24 @@ export class GitHubStorageProvider implements IStorageProvider {
     stampMetadata(tasks, metadata, now);
     const content = serializeTaskMarkdown(tasks, metadata);
     const commitMessage = `[bot] update - ${now.toISOString()}`;
-    return saveFileContent(this.fileAccess(), content, commitMessage);
+    const saved = await saveFileContent(
+      this.fileAccess(),
+      content,
+      commitMessage,
+    );
+
+    // The file is committed. A failed copy must not turn that into a failure.
+    try {
+      await this.metadata.set(metadata);
+    } catch (error) {
+      logger.warnWithContext({
+        userId: this.userId,
+        op: 'GITHUB_METADATA_COPY',
+        error,
+        message: 'The file was saved, but its metadata could not be copied',
+      });
+    }
+    return saved;
   }
 
   async initTasks(): Promise<string> {
@@ -57,11 +95,13 @@ export class GitHubStorageProvider implements IStorageProvider {
     try {
       await saveFileContent(this.fileAccess(), content, '[bot] init');
       logger.infoWithContext({
+        userId: this.userId,
         op: 'INIT_TASKS_FILE',
         message: 'Created initial tasks file on GitHub',
       });
     } catch (saveError) {
       logger.warnWithContext({
+        userId: this.userId,
         op: 'INIT_TASKS_FILE',
         error: saveError,
         message: 'Failed to save initial tasks file',
