@@ -7,6 +7,7 @@ const googleCalendarService = {
   createEvent: async (): Promise<string | undefined> => 'evt',
   deleteEvent: async (): Promise<boolean> => true,
   updateEvent: async (): Promise<string | undefined> => 'evt',
+  listEvents: async () => [],
 };
 const installStub = () =>
   mock.module(CLIENT_MODULE, () => ({ googleCalendarService }));

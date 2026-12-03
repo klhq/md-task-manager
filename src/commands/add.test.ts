@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, mock } from 'bun:test';
 import type { AiGenTask } from '../clients/ai.js';
 import { Command } from '../core/config.js';
 import {
+  createFakeCalendarProviders,
   createFakeCtx,
   createRecordingTaskService,
   createTask,
@@ -43,6 +44,7 @@ const { createSingleUserTaskService } = await import(
 const { addCommand, addSceneComposer } = createAdd({
   tasks: createSingleUserTaskService(),
   calendarOps: createInMemoryCalendarOpsStore(),
+  calendarProviders: createFakeCalendarProviders().providers,
 });
 
 const runComposer = async (
@@ -287,6 +289,7 @@ describe('createAdd', () => {
     await createAdd({
       tasks: service,
       calendarOps: createInMemoryCalendarOpsStore(),
+      calendarProviders: createFakeCalendarProviders().providers,
     }).addCommand(ctx);
 
     expect(queries).toEqual([42]);
@@ -307,6 +310,7 @@ describe('createAdd', () => {
       createAdd({
         tasks: service,
         calendarOps: createInMemoryCalendarOpsStore(),
+        calendarProviders: createFakeCalendarProviders().providers,
       }).addSceneComposer,
       ctx,
     );
@@ -330,10 +334,122 @@ describe('createAdd', () => {
       userId: 42,
     });
 
-    await createAdd({ tasks: service, calendarOps }).addCommand(ctx);
+    await createAdd({
+      tasks: service,
+      calendarOps,
+      calendarProviders: createFakeCalendarProviders().providers,
+    }).addCommand(ctx);
 
     expect(await calendarOps.get(42)).toEqual([
       { type: 'add', taskName: 'Dentist' },
     ]);
+  });
+});
+
+describe('/add calendar conflict warning', () => {
+  const task = {
+    name: 'Dentist',
+    date: '2026-06-16',
+    time: '10:00',
+    duration: '1:00',
+  };
+  // 10:30-11:30 UTC on the task's day.
+  const clash = {
+    id: 'evt-1',
+    title: 'Team sync',
+    start: new Date('2026-06-16T10:30:00Z'),
+    end: new Date('2026-06-16T11:30:00Z'),
+  };
+
+  const runAdd = async (
+    calendar: ReturnType<typeof createFakeCalendarProviders>,
+    userId = 1,
+  ) => {
+    aiResult = async () => task;
+    storage.seed({ metadata: { timezone: 'UTC' } });
+    const { ctx, replies } = createFakeCtx({ text: '/add Dentist', userId });
+    await createAdd({
+      tasks: createSingleUserTaskService(),
+      calendarOps: createInMemoryCalendarOpsStore(),
+      calendarProviders: calendar.providers,
+    }).addCommand(ctx);
+    return replies;
+  };
+
+  it('warns about an overlapping event and asks "anyway"', async () => {
+    const replies = await runAdd(
+      createFakeCalendarProviders({ events: [clash] }),
+    );
+
+    expect(replies[1].text).toBe(
+      [
+        '⚠️ This overlaps with 1 event on your calendar:',
+        '• Team sync (10:30-11:30)',
+        '',
+        'Add this task to Google Calendar anyway?',
+      ].join('\n'),
+    );
+    expect(replies[1].options?.reply_markup).toBeDefined();
+  });
+
+  it('keeps the plain question when nothing overlaps', async () => {
+    const calendar = createFakeCalendarProviders({
+      events: [
+        {
+          ...clash,
+          start: new Date('2026-06-16T11:00:00Z'),
+          end: new Date('2026-06-16T12:00:00Z'),
+        },
+      ],
+    });
+    const replies = await runAdd(calendar);
+
+    expect(replies[1].text).toBe('Add this task to Google Calendar?');
+    expect(calendar.listCalls).toHaveLength(1);
+  });
+
+  it('keeps the plain question when the calendar cannot be read', async () => {
+    const replies = await runAdd(
+      createFakeCalendarProviders({ error: new Error('token expired') }),
+    );
+
+    expect(replies[1].text).toBe('Add this task to Google Calendar?');
+  });
+
+  it('keeps the plain question when no calendar is connected', async () => {
+    const replies = await runAdd(
+      createFakeCalendarProviders({ connected: false }),
+    );
+
+    expect(replies[1].text).toBe('Add this task to Google Calendar?');
+  });
+
+  it("looks at the sender's calendar", async () => {
+    const calendar = createFakeCalendarProviders({
+      events: (userId) => (userId === 2 ? [clash] : []),
+    });
+
+    const forUser1 = await runAdd(calendar, 1);
+    const forUser2 = await runAdd(calendar, 2);
+
+    expect(calendar.listCalls.map((call) => call.userId)).toEqual([1, 2]);
+    expect(forUser1[1].text).toBe('Add this task to Google Calendar?');
+    expect(forUser2[1].text).toContain('anyway?');
+  });
+
+  it('does not look at the calendar for a task without a time', async () => {
+    const calendar = createFakeCalendarProviders({ events: [clash] });
+    aiResult = async () => ({ name: 'Buy milk' });
+    storage.seed({ metadata: { timezone: 'UTC' } });
+    const { ctx, replies } = createFakeCtx({ text: '/add Buy milk' });
+
+    await createAdd({
+      tasks: createSingleUserTaskService(),
+      calendarOps: createInMemoryCalendarOpsStore(),
+      calendarProviders: calendar.providers,
+    }).addCommand(ctx);
+
+    expect(replies).toHaveLength(1);
+    expect(calendar.listCalls).toEqual([]);
   });
 });

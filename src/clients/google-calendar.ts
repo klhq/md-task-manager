@@ -6,6 +6,8 @@ import { GoogleAuth } from 'google-auth-library';
 import { IS_PROD } from '../core/config.js';
 import logger from '../core/logger.js';
 import type { Task } from '../core/types.js';
+import { listGoogleEvents } from '../services/calendarConflicts.js';
+import type { CalendarEvent } from '../services/calendarProviders.js';
 
 const SCOPES = ['https://www.googleapis.com/auth/calendar.events'];
 
@@ -170,6 +172,17 @@ class GoogleCalendarService {
         message: 'Failed to update calendar event',
       });
     }
+  }
+
+  /**
+   * With no calendar configured there is nothing to conflict with, so the
+   * answer is an empty list. An API error is thrown for the caller to handle.
+   */
+  async listEvents(start: Date, end: Date): Promise<CalendarEvent[]> {
+    if (!this.calendar || !calendarId) {
+      return [];
+    }
+    return listGoogleEvents(this.calendar, calendarId, start, end);
   }
 
   async deleteEvent(eventId: string): Promise<boolean> {

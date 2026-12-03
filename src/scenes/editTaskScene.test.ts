@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { createInMemoryCalendarOpsStore } from '../services/calendarOpsStore.js';
+import type { CalendarProviders } from '../services/calendarProviders.js';
 import {
+  createFakeCalendarProviders,
   createFakeCtx,
   createRecordingTaskService,
   createTask,
@@ -18,7 +20,9 @@ const { createSingleUserTaskService } = await import(
 const buildScene = (
   tasks = createSingleUserTaskService(),
   calendarOps = createInMemoryCalendarOpsStore(),
-) => createEditScene({ tasks, calendarOps });
+  calendarProviders: CalendarProviders = createFakeCalendarProviders()
+    .providers,
+) => createEditScene({ tasks, calendarOps, calendarProviders });
 
 const activeScene = (field?: string, taskIdx = 0) => ({
   editScene: { active: true, taskIdx, field },
@@ -323,6 +327,7 @@ describe('createEditScene', () => {
     await createEditScene({
       tasks: service,
       calendarOps: createInMemoryCalendarOpsStore(),
+      calendarProviders: createFakeCalendarProviders().providers,
     }).enterEditScene(ctx, 0);
 
     expect(queries).toEqual([42]);
@@ -343,11 +348,134 @@ describe('createEditScene', () => {
       createEditScene({
         tasks: service,
         calendarOps: createInMemoryCalendarOpsStore(),
+        calendarProviders: createFakeCalendarProviders().providers,
       }).editSceneComposer,
       ctx,
     );
 
     expect(queries).toEqual([42]);
     expect(saves.map((save) => save.userId)).toEqual([42]);
+  });
+});
+
+describe('edit scene calendar conflict warning', () => {
+  // 10:30-11:00 UTC on 2026-06-16.
+  const lunch = {
+    id: 'evt-lunch',
+    title: 'Lunch',
+    start: new Date('2026-06-16T10:30:00Z'),
+    end: new Date('2026-06-16T11:00:00Z'),
+  };
+  // The task's own event, which sits on the new slot after the edit.
+  const own = {
+    id: 'evt-1',
+    title: 'Standup',
+    start: new Date('2026-06-16T10:00:00Z'),
+    end: new Date('2026-06-16T11:00:00Z'),
+  };
+  const linkedTask = () =>
+    createTask({
+      name: 'Standup',
+      date: '2026-06-16',
+      time: '09:00',
+      calendarEventId: 'evt-1',
+    });
+
+  const edit = async (
+    field: string,
+    text: string,
+    calendar: ReturnType<typeof createFakeCalendarProviders>,
+    task = linkedTask(),
+  ) => {
+    storage.seed({ uncompleted: [task], metadata: { timezone: 'UTC' } });
+    const { ctx, replies } = createFakeCtx({
+      text,
+      session: activeScene(field),
+    });
+    await runComposer(
+      buildScene(undefined, undefined, calendar.providers).editSceneComposer,
+      ctx,
+    );
+    return replies;
+  };
+
+  it('warns about another event and ignores the task own event when the time changes', async () => {
+    const replies = await edit(
+      'time',
+      '10:00',
+      createFakeCalendarProviders({ events: [own, lunch] }),
+    );
+
+    expect(replies[1].text).toBe(
+      [
+        '⚠️ This overlaps with 1 event on your calendar:',
+        '• Lunch (10:30-11:00)',
+        '',
+        'Update Google Calendar Event anyway?',
+      ].join('\n'),
+    );
+  });
+
+  it('keeps the plain question when only the task own event overlaps', async () => {
+    const replies = await edit(
+      'time',
+      '10:00',
+      createFakeCalendarProviders({ events: [own] }),
+    );
+
+    expect(replies[1].text).toBe('Update Google Calendar Event?');
+  });
+
+  it('does not look at the calendar when the edit does not change the time', async () => {
+    const calendar = createFakeCalendarProviders({ events: [own, lunch] });
+
+    const replies = await edit('description', 'new text', calendar);
+
+    expect(replies[1].text).toBe('Update Google Calendar Event?');
+    expect(calendar.listCalls).toEqual([]);
+  });
+
+  it('warns before adding a task that gets its first time slot', async () => {
+    const replies = await edit(
+      'time',
+      '10:00',
+      createFakeCalendarProviders({ events: [lunch] }),
+      createTask({ name: 'Standup', date: '2026-06-16', time: '09:00' }),
+    );
+
+    expect(replies[1].text).toContain('• Lunch (10:30-11:00)');
+    expect(replies[1].text).toEndWith(
+      'Add this task to Google Calendar anyway?',
+    );
+  });
+
+  it('looks at the calendar of the user who sent the edit', async () => {
+    storage.seed({
+      uncompleted: [linkedTask()],
+      metadata: { timezone: 'UTC' },
+    });
+    const calendar = createFakeCalendarProviders({ events: [lunch] });
+    const { ctx } = createFakeCtx({
+      text: '10:00',
+      userId: 42,
+      session: activeScene('time'),
+    });
+
+    await runComposer(
+      buildScene(undefined, undefined, calendar.providers).editSceneComposer,
+      ctx,
+    );
+
+    expect(calendar.listCalls.map((call) => call.userId)).toEqual([42]);
+  });
+
+  it('keeps the plain question when the calendar cannot be read', async () => {
+    const replies = await edit(
+      'time',
+      '10:00',
+      createFakeCalendarProviders({ error: new Error('403') }),
+    );
+
+    expect(replies[1].text).toBe('Update Google Calendar Event?');
   });
 });

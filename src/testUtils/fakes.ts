@@ -2,6 +2,10 @@ import { mock } from 'bun:test';
 import type { Composer } from 'grammy';
 import type { Metadata, Task, TaskData } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
+import type {
+  CalendarEvent,
+  CalendarProviders,
+} from '../services/calendarProviders.js';
 import type { IStorageProvider } from '../services/storage/types.js';
 import type { SaveOptions, TaskService } from '../services/taskService.js';
 
@@ -236,6 +240,40 @@ export const createRecordingTaskService = (
   };
 
   return { service, queries, saves };
+};
+
+/**
+ * CalendarProviders whose calendar holds `events` (or the events of each user,
+ * when it is a function). It records every window the bot asked about, and a
+ * calendar that cannot be read when `error` is set. `connected: false` gives
+ * a user with no calendar.
+ */
+export const createFakeCalendarProviders = ({
+  events = [],
+  error,
+  connected = true,
+}: {
+  events?: CalendarEvent[] | ((userId: number) => CalendarEvent[]);
+  error?: Error;
+  connected?: boolean;
+} = {}) => {
+  const listCalls: Array<{ userId: number; start: Date; end: Date }> = [];
+  const providers: CalendarProviders = {
+    get: async (userId) =>
+      connected
+        ? {
+            createEvent: async () => 'evt-new',
+            updateEvent: async (eventId) => eventId,
+            deleteEvent: async () => true,
+            listEvents: async (start, end) => {
+              listCalls.push({ userId, start, end });
+              if (error) throw error;
+              return typeof events === 'function' ? events(userId) : events;
+            },
+          }
+        : undefined,
+  };
+  return { providers, listCalls };
 };
 
 /** Run a grammY composer against a fake ctx. Returns whether next() was called. */

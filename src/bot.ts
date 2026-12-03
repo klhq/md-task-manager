@@ -51,11 +51,16 @@ const infoComposer = new Composer<BotContext>();
 infoComposer.command(Command.ABOUT, aboutCommand);
 infoComposer.command(Command.WHATSNEW, whatsnewCommand);
 
-const { addCommand, addSceneComposer } = createAdd({ tasks, calendarOps });
+const { addCommand, addSceneComposer } = createAdd({
+  tasks,
+  calendarOps,
+  calendarProviders,
+});
 const editCommand = createEditCommand({ tasks });
 const { editSceneComposer, enterEditScene } = createEditScene({
   tasks,
   calendarOps,
+  calendarProviders,
 });
 const { applyTimezone, myTimezoneCommand, setTimezoneCommand } =
   createTimezoneCommands({ tasks });

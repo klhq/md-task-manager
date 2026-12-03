@@ -4,7 +4,9 @@ import { Command, EDITABLE_FIELDS } from '../core/config.js';
 import logger from '../core/logger.js';
 import type { EditableField, Priority, Task } from '../core/types.js';
 import type { BotContext } from '../middlewares/session.js';
+import { calendarPromptFor } from '../services/calendarConflicts.js';
 import type { CalendarOpsStore } from '../services/calendarOpsStore.js';
+import type { CalendarProviders } from '../services/calendarProviders.js';
 import type { TaskService } from '../services/taskService.js';
 import {
   escapeMarkdownV2,
@@ -55,9 +57,11 @@ const generateEditKeyboard = (task: Task) => {
 export const createEditScene = ({
   tasks,
   calendarOps,
+  calendarProviders,
 }: {
   tasks: TaskService;
   calendarOps: CalendarOpsStore;
+  calendarProviders: CalendarProviders;
 }) => {
   const editSceneComposer = new Composer<BotContext>();
 
@@ -182,9 +186,23 @@ export const createEditScene = ({
             fieldToUpdate,
           )
         ) {
+          // Only a change to the time slot can make the event clash with
+          // another one, and the task's own event does not count.
+          const slotChanged = ['date', 'time', 'duration'].includes(
+            fieldToUpdate,
+          );
           await promptCalendarAction(
             ctx,
-            'Update Google Calendar Event?',
+            slotChanged && updatedTask.date && updatedTask.time
+              ? await calendarPromptFor({
+                  providers: calendarProviders,
+                  userId,
+                  task: updatedTask,
+                  timezone: metadata.timezone,
+                  question: 'Update Google Calendar Event',
+                  excludeEventId: oldTask.calendarEventId,
+                })
+              : 'Update Google Calendar Event?',
             [
               {
                 type: 'update',
@@ -203,7 +221,13 @@ export const createEditScene = ({
         ) {
           await promptCalendarAction(
             ctx,
-            'Add this task to Google Calendar?',
+            await calendarPromptFor({
+              providers: calendarProviders,
+              userId,
+              task: updatedTask,
+              timezone: metadata.timezone,
+              question: 'Add this task to Google Calendar',
+            }),
             [{ type: 'add', taskName: updatedTask.name }],
             calendarOps,
           );
