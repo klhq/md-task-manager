@@ -48,10 +48,10 @@ describe('enterEditScene (characterization)', () => {
     await buildScene().enterEditScene(ctx, 0);
 
     const buttons = (
-      replies[0].options?.reply_markup as {
-        inline_keyboard: { text: string }[][];
-      }
-    ).inline_keyboard
+      replies[0].options?.reply_markup as
+        | { inline_keyboard: { text: string }[][] }
+        | undefined
+    )?.inline_keyboard
       .flat()
       .map((button) => button.text);
     expect(buttons).toContain('Date');
