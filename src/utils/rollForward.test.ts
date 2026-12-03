@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
 import { Priority, type Task } from '../core/types.js';
-import { rollForwardRecurringTask } from './index.js';
+import { pickRRule, rollForwardRecurringTask } from './index.js';
 
 // bun test runs in UTC without setting TZ, and deleting TZ would switch the
 // process to the machine's zone, so restore the zone in effect at load time.
@@ -148,6 +148,28 @@ describe('rollForwardRecurringTask', () => {
     expect((await rollForwardRecurringTask(task, 'UTC'))!.date).toBe(
       '2026-04-24', // next Friday
     );
+  });
+});
+
+// rrule is a CommonJS package. Bun exposes its exports by name, so the tests
+// here pass with a direct `const { RRule } = await import('rrule')`. Node puts
+// them under `default` instead, and in production that failed with "Cannot read
+// properties of undefined (reading 'fromString')". Bun cannot be made to give
+// the Node shape, so these tests hand both shapes to the helper directly.
+// scripts/checkNodeRuntime.mjs runs the real thing under Node in CI.
+describe('pickRRule', () => {
+  const Sentinel = class {} as unknown as typeof import('rrule').RRule;
+
+  test('takes RRule by name, the way Bun exposes it', () => {
+    const module = { RRule: Sentinel, default: { RRule: undefined } };
+
+    expect(pickRRule(module as never)).toBe(Sentinel);
+  });
+
+  test('takes RRule from default, the way Node exposes it', () => {
+    const module = { default: { RRule: Sentinel } };
+
+    expect(pickRRule(module as never)).toBe(Sentinel);
   });
 });
 

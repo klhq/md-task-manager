@@ -264,6 +264,20 @@ export const markTaskCompleted = (task: Task, timezone?: string) => {
   task.log = `Completed ${completedAt} (${timezone})`;
 };
 
+type RRuleModule = typeof import('rrule');
+
+/**
+ * Picks the RRule class out of the module `import('rrule')` returns.
+ * rrule is a CommonJS package. Bun exposes its exports by name, but Node puts
+ * them under `default`, so a plain `const { RRule } = await import('rrule')`
+ * works in tests and throws in production.
+ */
+export const pickRRule = (
+  module: RRuleModule | { default: RRuleModule },
+): RRuleModule['RRule'] =>
+  (module as Partial<RRuleModule>).RRule ??
+  (module as { default: RRuleModule }).default.RRule;
+
 /**
  * For a recurring task, calculate the next occurrence and return a rolled-forward copy.
  * Returns null if the task has no recurrenceRule.
@@ -279,7 +293,7 @@ export const rollForwardRecurringTask = async (
 ): Promise<Task | null> => {
   if (!task.recurrenceRule) return null;
 
-  const { RRule } = await import('rrule');
+  const RRule = pickRRule(await import('rrule'));
 
   const now = new Date();
   const completedAt = timezone
