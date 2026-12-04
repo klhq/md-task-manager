@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import bot from './bot.js';
-import { calendarOps, dueUsers, tasks } from './container.js';
+import { dueUsers, pushProcessor, tasks } from './container.js';
 import { IS_PROD } from './core/config.js';
 import { AppError } from './core/error.js';
 import logger from './core/logger.js';
@@ -45,7 +45,7 @@ app.post('/api', async (c) => {
 app.get('/api', healthHandler);
 app.get('/api/cron', verifyCron, async (c) => cronHandler(c, bot));
 app.post('/api/github-webhook', verifyGithubWebhook, async (c) =>
-  githubWebhookHandler(c, bot, calendarOps),
+  githubWebhookHandler(c, bot, pushProcessor),
 );
 
 // 404 handler

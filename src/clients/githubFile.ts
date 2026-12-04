@@ -88,6 +88,46 @@ export const fetchFileContent = async (
   }
 };
 
+/**
+ * The tasks file as it was at a commit, or `null` when the path is not a file
+ * there. A missing file is an error from the client, with a `status` of 404,
+ * and passes through for the caller to read.
+ */
+export const fetchFileAtRef = async (
+  access: GitHubFileAccess,
+  ref: string,
+): Promise<string | null> => {
+  const { owner, repo, filePath } = access.target;
+  const client = await access.getClient();
+  const res = await client.request(`GET ${CONTENTS_ROUTE}`, {
+    owner,
+    repo,
+    path: filePath,
+    ref,
+  });
+
+  const data = res.data;
+  if (Array.isArray(data) || data.type !== 'file') return null;
+
+  const base64 = data.content.replace(/\n/g, '');
+  return Buffer.from(base64, 'base64').toString('utf8');
+};
+
+/** The first parent of a commit, or `undefined` for the first commit of a repository. */
+export const fetchParentSha = async (
+  access: GitHubFileAccess,
+  ref: string,
+): Promise<string | undefined> => {
+  const { owner, repo } = access.target;
+  const client = await access.getClient();
+  const res = await client.request('GET /repos/{owner}/{repo}/commits/{ref}', {
+    owner,
+    repo,
+    ref,
+  });
+  return res.data.parents[0]?.sha;
+};
+
 export const saveFileContent = async (
   access: GitHubFileAccess,
   content: string,

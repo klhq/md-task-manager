@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 
 import { createFakeGitHub, DEFAULT_TARGET } from '../testUtils/fakeGitHub.js';
+import { createPushWorld, TASK_PATH } from '../testUtils/pushWorld.js';
 import {
   createGitHubFileAccess,
+  fetchFileAtRef,
   fetchFileContent,
+  fetchParentSha,
   saveFileContent,
 } from './githubFile.js';
 
@@ -205,5 +208,86 @@ describe('saveFileContent', () => {
     const error = await failure(saveFileContent(github.access(), 'x', 'm', 1));
 
     expect(error.message).toContain('Path is not a file');
+  });
+});
+
+describe('fetchFileAtRef', () => {
+  const accessFor = (world: ReturnType<typeof createPushWorld>) => ({
+    target: { owner: 'octo', repo: 'notes', filePath: TASK_PATH },
+    getClient: async () => ({ request: world.request }) as never,
+  });
+
+  it('returns the text of the file as it was at the commit, not at the head', async () => {
+    const world = createPushWorld();
+    const first = world.commit({ files: { [TASK_PATH]: 'first\nversion' } });
+    world.commit({ files: { [TASK_PATH]: 'second version' } });
+
+    expect(await fetchFileAtRef(accessFor(world), first.id)).toBe(
+      'first\nversion',
+    );
+  });
+
+  it('asks for the contents route with the owner, repo, path and the commit as ref', async () => {
+    const world = createPushWorld();
+    const first = world.commit({ files: { [TASK_PATH]: 'text' } });
+
+    await fetchFileAtRef(accessFor(world), first.id);
+
+    expect(world.requests).toEqual([
+      {
+        route: 'GET /repos/{owner}/{repo}/contents/{path}',
+        params: {
+          owner: 'octo',
+          repo: 'notes',
+          path: TASK_PATH,
+          ref: first.id,
+        },
+      },
+    ]);
+  });
+
+  it('returns null when the path is a directory at that commit', async () => {
+    const access = {
+      target: { owner: 'octo', repo: 'notes', filePath: TASK_PATH },
+      getClient: async () =>
+        ({ request: async () => ({ data: { type: 'dir' } }) }) as never,
+    };
+
+    expect(await fetchFileAtRef(access, 'abc')).toBeNull();
+  });
+
+  it('lets the error of the client pass, so the caller can tell a missing file', async () => {
+    const world = createPushWorld();
+    const first = world.commit({ files: { 'other.md': 'x' } });
+
+    const error = await failure(fetchFileAtRef(accessFor(world), first.id));
+
+    expect((error as Error & { status?: number }).status).toBe(404);
+  });
+});
+
+describe('fetchParentSha', () => {
+  const accessFor = (world: ReturnType<typeof createPushWorld>) => ({
+    target: { owner: 'octo', repo: 'notes', filePath: TASK_PATH },
+    getClient: async () => ({ request: world.request }) as never,
+  });
+
+  it('returns the first parent of the commit', async () => {
+    const world = createPushWorld();
+    const first = world.commit({ files: { [TASK_PATH]: 'a' } });
+    const second = world.commit({ files: { [TASK_PATH]: 'b' } });
+
+    expect(await fetchParentSha(accessFor(world), second.id)).toBe(first.id);
+    expect(world.requests[world.requests.length - 1]).toEqual({
+      route: 'GET /repos/{owner}/{repo}/commits/{ref}',
+      params: { owner: 'octo', repo: 'notes', ref: second.id },
+    });
+  });
+
+  it('returns undefined for a commit with no parent', async () => {
+    const world = createPushWorld();
+    const first = world.commit({ files: { [TASK_PATH]: 'a' } });
+
+    expect(await fetchParentSha(accessFor(world), first.id)).toBeUndefined();
   });
 });

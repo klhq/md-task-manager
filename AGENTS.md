@@ -114,7 +114,7 @@ A package `exports` map in `package.json` lets other code import `core`, `client
   - `markdownParser.ts`: Parses the task table.
   - `storage/`: The stores, one per format (`GitHubTaskStore`, `NotionTaskStore`, `GoogleSheetsTaskStore`), the `TaskStore` interface, and `factory.ts`, which builds the store that the environment describes.
   - `taskService.ts`: The `TaskService` that the commands use. It asks the store that a `StoreResolver` returns.
-  - `githubWebhookHandler.ts`: Processes incoming webhooks.
+  - `pushProcessor.ts` & `pushSubscribers.ts`: Turn a push to the task file into a message for the owner.
 
 ## 6. Development Rules for Agents
 
