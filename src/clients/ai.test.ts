@@ -8,6 +8,7 @@ import {
   setSystemTime,
   test,
 } from 'bun:test';
+import { resolve } from 'node:path';
 
 // generateAiTask builds the system prompt from the current date in the user
 // time zone. The test replaces the AI SDK call to capture that prompt.
@@ -65,5 +66,26 @@ describe('generateAiTask system prompt uses the user time zone', () => {
     await generateAiTask('Buy milk', [], 'America/Los_Angeles');
     expect(systemPrompts[0]).toContain('- Current Date: 2026-06-16');
     expect(systemPrompts[0]).toContain('- Current Day: Tuesday');
+  });
+});
+
+const AI_SOURCE_PATH = resolve(import.meta.dir, 'ai.ts');
+
+describe('AI recurrence support', () => {
+  test('system prompt does not contain recurring task blocker', async () => {
+    const source = await Bun.file(AI_SOURCE_PATH).text();
+    expect(source).not.toContain('RECURRING TASK BLOCKER');
+    expect(source).not.toContain('Recurring tasks are not supported');
+  });
+
+  test('system prompt instructs RRULE generation', async () => {
+    const source = await Bun.file(AI_SOURCE_PATH).text();
+    expect(source).toContain('RRULE');
+  });
+
+  test('Zod schema includes recurrenceRule field', async () => {
+    const source = await Bun.file(AI_SOURCE_PATH).text();
+    expect(source).toContain('recurrenceRule: z');
+    expect(source).toContain('RRULE recurrence string');
   });
 });
