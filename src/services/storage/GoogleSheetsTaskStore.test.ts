@@ -6,7 +6,7 @@ import { createFakeSheetsApi } from '../../testUtils/fakeSheetsApi.js';
 import {
   type GoogleSheetsStoreParams,
   GoogleSheetsTaskStore,
-} from './GoogleSheetsStorageProvider.js';
+} from './GoogleSheetsTaskStore.js';
 import type { MetadataStore } from './metadataStore.js';
 
 const ID = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms';

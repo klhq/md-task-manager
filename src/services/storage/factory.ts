@@ -6,16 +6,16 @@ import {
   extractSpreadsheetId,
   isValidSpreadsheetId,
 } from '../../clients/googleSheets.js';
-import { GitHubTaskStore } from './GitHubStorageProvider.js';
-import { GoogleSheetsTaskStore } from './GoogleSheetsStorageProvider.js';
-import { NotionTaskStore } from './NotionStorageProvider.js';
+import { GitHubTaskStore } from './GitHubTaskStore.js';
+import { GoogleSheetsTaskStore } from './GoogleSheetsTaskStore.js';
+import { NotionTaskStore } from './NotionTaskStore.js';
 import type { TaskStore } from './types.js';
 
-let cachedProvider: TaskStore | null = null;
+let cachedStore: TaskStore | null = null;
 
 export const getTaskStore = (): TaskStore => {
-  if (cachedProvider) {
-    return cachedProvider;
+  if (cachedStore) {
+    return cachedStore;
   }
 
   const providerType = (process.env.STORAGE_PROVIDER || 'github').toLowerCase();
@@ -30,11 +30,11 @@ export const getTaskStore = (): TaskStore => {
       );
     }
 
-    cachedProvider = new NotionTaskStore({
+    cachedStore = new NotionTaskStore({
       databaseId,
       accessToken,
     });
-    return cachedProvider;
+    return cachedStore;
   }
 
   if (providerType === 'google_sheets') {
@@ -46,20 +46,20 @@ export const getTaskStore = (): TaskStore => {
     }
 
     const account = loadServiceAccount();
-    cachedProvider = new GoogleSheetsTaskStore({
+    cachedStore = new GoogleSheetsTaskStore({
       spreadsheetId: extractSpreadsheetId(rawId),
       sheetName: process.env.GOOGLE_SHEETS_SHEET_NAME,
       getAccessToken: createSheetsTokenProvider(account),
       serviceAccountEmail: account.clientEmail,
     });
-    return cachedProvider;
+    return cachedStore;
   }
 
   // Default: GitHub
-  cachedProvider = new GitHubTaskStore();
-  return cachedProvider;
+  cachedStore = new GitHubTaskStore();
+  return cachedStore;
 };
 
 export const resetTaskStore = () => {
-  cachedProvider = null;
+  cachedStore = null;
 };

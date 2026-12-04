@@ -39,7 +39,7 @@ bun install
 
 - **Verification**: Run `bun test`, `bun run lint` and `bun run build`.
 - **Single Test**: `bun test src/commands/list.test.ts`.
-- **Fakes**: `src/testUtils/fakes.ts` has a fake grammY context, a fake storage provider and a recording `TaskService`. Command tests run the real command, `TaskService` and `queryTasks` on top of the fake storage.
+- **Fakes**: `src/testUtils/fakes.ts` has a fake grammY context, a fake store and a recording `TaskService`. Command tests run the real command, `TaskService` and `queryTasks` on top of the fake storage.
 - **Module mocks**: `mock.module` stays active after the test file that calls it. Restore the real module in `afterAll`.
 - **Agent Action**: Write the test first, make sure it fails for the reason you expect, and check each new test by breaking the code it protects.
 
@@ -112,8 +112,8 @@ A package `exports` map in `package.json` lets other code import `core`, `client
   - `syncView.ts`: GitHub Sync notifications.
 - **Services**: Located in `src/services/`. Contains the core logic.
   - `markdownParser.ts`: Parses the task table.
-  - `storage/`: Storage provider layer (`GitHubStorageProvider`, `NotionStorageProvider`, `factory.ts`).
-  - `queryTasks.ts` & `saveTasks.ts`: Dispatches to active storage provider.
+  - `storage/`: The stores, one per format (`GitHubTaskStore`, `NotionTaskStore`, `GoogleSheetsTaskStore`), the `TaskStore` interface, and `factory.ts`, which builds the store that the environment describes.
+  - `taskService.ts`: The `TaskService` that the commands use. It asks the store that a `StoreResolver` returns.
   - `githubWebhookHandler.ts`: Processes incoming webhooks.
 
 ## 6. Development Rules for Agents

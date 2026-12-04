@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { getTaskStore, resetTaskStore } from './factory.js';
-import { GitHubTaskStore } from './GitHubStorageProvider.js';
-import { GoogleSheetsTaskStore } from './GoogleSheetsStorageProvider.js';
-import { NotionTaskStore } from './NotionStorageProvider.js';
+import { GitHubTaskStore } from './GitHubTaskStore.js';
+import { GoogleSheetsTaskStore } from './GoogleSheetsTaskStore.js';
+import { NotionTaskStore } from './NotionTaskStore.js';
 
 describe('OSS Storage Factory', () => {
   const originalEnv = { ...process.env };

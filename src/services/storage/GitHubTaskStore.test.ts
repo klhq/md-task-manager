@@ -6,7 +6,7 @@ import {
   createFakeGitHub,
   DEFAULT_TARGET,
 } from '../../testUtils/fakeGitHub.js';
-import { GitHubTaskStore } from './GitHubStorageProvider.js';
+import { GitHubTaskStore } from './GitHubTaskStore.js';
 import type { MetadataStore } from './metadataStore.js';
 
 const PATH = DEFAULT_TARGET.filePath;

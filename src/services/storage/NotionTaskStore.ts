@@ -22,11 +22,6 @@ export interface NotionStoreParams {
   metadata?: MetadataStore;
   /** Named in the log lines. */
   userId?: number | string;
-  /**
-   * The key of the title property when the database schema has none. A real
-   * Notion database always has one, so only fakes reach this.
-   */
-  defaultTitleKey?: string;
 }
 
 export const REQUIRED_NOTION_PROPERTIES: Record<
@@ -185,9 +180,15 @@ export interface NotionPagePropertyInput {
   'Recurrence Rule': { rich_text: { text: { content: string } }[] };
 }
 
+/**
+ * The key a page's title gets when the database schema has no title property.
+ * A real Notion database always has one, so only a fake reaches this.
+ */
+const DEFAULT_TITLE_KEY = 'Task Name';
+
 export const buildNotionProperties = (
   task: Task,
-  titleKey = 'Task Name',
+  titleKey = DEFAULT_TITLE_KEY,
 ): NotionPagePropertyInput => {
   return {
     [titleKey]: {
@@ -240,14 +241,12 @@ export class NotionTaskStore implements TaskStore {
   private accessToken: string;
   private metadata: MetadataStore;
   private userId: number | string | undefined;
-  private defaultTitleKey: string;
 
   constructor(params: NotionStoreParams) {
     this.databaseId = params.databaseId;
     this.accessToken = params.accessToken;
     this.metadata = params.metadata ?? envMetadataStore;
     this.userId = params.userId;
-    this.defaultTitleKey = params.defaultTitleKey ?? 'Task Name';
   }
 
   async queryTasks(): Promise<{
@@ -324,7 +323,7 @@ export class NotionTaskStore implements TaskStore {
       const titleEntry = Object.entries(existingProps).find(
         ([, schema]) => schema.type === 'title',
       );
-      const titleKey = titleEntry ? titleEntry[0] : this.defaultTitleKey;
+      const titleKey = titleEntry ? titleEntry[0] : DEFAULT_TITLE_KEY;
 
       const missingProps: Record<string, NotionDatabasePropertySchema> = {};
       for (const [key, schema] of Object.entries(REQUIRED_NOTION_PROPERTIES)) {

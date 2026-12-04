@@ -8,9 +8,9 @@ import {
   type NotionStoreParams,
   NotionTaskStore,
   parseNotionPageToTask,
-} from './NotionStorageProvider.js';
+} from './NotionTaskStore.js';
 
-describe('NotionStorageProvider helpers (OSS)', () => {
+describe('NotionTaskStore helpers (OSS)', () => {
   it('parses Notion page properties to Task', () => {
     const page: NotionPageResponse = {
       id: 'page-1',
@@ -395,26 +395,19 @@ describe('the title column', () => {
     notion.requests.find((r) => r.method === 'POST' && r.path === '/pages')
       ?.body?.properties ?? {};
 
-  it('uses defaultTitleKey when the schema has no title property, and Task Name when it is not given', async () => {
-    notion = fakeNotion({ schema: {} });
-    await storeOf({ defaultTitleKey: 'Task' }).saveTasks(
-      { uncompleted: [openTask()], completed: [] },
-      { timezone: 'UTC' },
-    );
-    expect(Object.keys(created())).toContain('Task');
-    notion.restore();
-
+  it('uses Task Name when the schema has no title property', async () => {
     notion = fakeNotion({ schema: {} });
     await storeOf().saveTasks(
       { uncompleted: [openTask()], completed: [] },
       { timezone: 'UTC' },
     );
+
     expect(Object.keys(created())).toContain('Task Name');
   });
 
   it('uses the title property of the schema, whatever it is called', async () => {
     notion = fakeNotion({ schema: { Aufgabe: { type: 'title' } } });
-    await storeOf({ defaultTitleKey: 'Task' }).saveTasks(
+    await storeOf().saveTasks(
       { uncompleted: [openTask()], completed: [] },
       { timezone: 'UTC' },
     );
