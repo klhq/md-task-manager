@@ -58,6 +58,12 @@
       "default": "./dist/routes/*.js"
     },
     "./routes/*.test": null,
+    "./middlewares/*": {
+      "types": "./src/middlewares/*.ts",
+      "bun": "./src/middlewares/*.ts",
+      "default": "./dist/middlewares/*.js"
+    },
+    "./middlewares/*.test": null,
     "./testUtils/*": "./src/testUtils/*.ts",
     "./testUtils/*.test": null
   },

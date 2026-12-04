@@ -1,8 +1,11 @@
 import { ALLOWED_USERS } from './core/config.js';
+import type { GitHubPushPayload } from './core/types.js';
+import { createVerifyGithubWebhook } from './middlewares/verifyGithubWebhook.js';
+import type { GitHubWebhookEventHandler } from './routes/githubWebhook.js';
 import { createInMemoryCalendarOpsStore } from './services/calendarOpsStore.js';
 import { createSingleUserCalendarProviders } from './services/calendarProviders.js';
 import { createSingleUserDueUsers } from './services/dueUsers.js';
-import { createPushProcessor } from './services/pushProcessor.js';
+import { createPushProcessor, type PushBot } from './services/pushProcessor.js';
 import { createEnvPushSubscribers } from './services/pushSubscribers.js';
 import { createSingleUserTaskService } from './services/taskService.js';
 import { createInMemoryUndoStore } from './services/undoStore.js';
@@ -25,3 +28,12 @@ export const pushProcessor = createPushProcessor({
   subscribers: createEnvPushSubscribers(),
   calendarOps,
 });
+
+/** The oss bot takes pushes to its task file and no other event. */
+export const verifyGithubWebhook = createVerifyGithubWebhook({
+  events: ['push'],
+});
+export const githubWebhook: GitHubWebhookEventHandler<
+  GitHubPushPayload,
+  PushBot
+> = (payload, _event, bot) => pushProcessor(payload, bot);
