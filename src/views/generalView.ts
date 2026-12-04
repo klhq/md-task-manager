@@ -1,5 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz';
-import { COMMANDS, Command } from '../core/config.js';
+import { COMMANDS, Command, type CommandInfo } from '../core/config.js';
 import type { Task } from '../core/types.js';
 import { escapeMarkdownV2, formatTaskListStr } from '../utils/index.js';
 
@@ -26,35 +26,48 @@ export const getTodaysTasksMessage = (
   return `${icon} *${title}*\n${escapeMarkdownV2(formattedDate)} • ${tasks.length} task${tasks.length > 1 ? 's' : ''}\n━━━━━━━━━━━━━━━\n\n${tasksStr}`;
 };
 
-const commandsByCategory = Object.values(Command).reduce(
-  (acc, cmd) => {
-    const formatted = `/${cmd} \\- ${escapeMarkdownV2(COMMANDS[cmd].desc)}`;
-    if (!acc[COMMANDS[cmd].category]) acc[COMMANDS[cmd].category] = [];
-    acc[COMMANDS[cmd].category].push(formatted);
-    return acc;
-  },
-  {} as Record<string, string[]>,
-);
-const calendarOps = commandsByCategory['calendar-operation']?.join('\n') || '';
-const taskOps = commandsByCategory['task-operation']?.join('\n') || '';
-const infoOps = commandsByCategory.info?.join('\n') || '';
-const configOps = commandsByCategory.config?.join('\n') || '';
+/**
+ * The message that a new user sees: the commands of the bot in four sections,
+ * in the order of the keys of `commands`, then the paragraph that tells the user
+ * how to start. The descriptions are escaped here. `gettingStarted` is
+ * MarkdownV2 that is already escaped.
+ */
+export const createStartWording = ({
+  commands,
+  gettingStarted,
+}: {
+  commands: Readonly<Record<string, CommandInfo>>;
+  gettingStarted: string;
+}): string => {
+  const byCategory: Record<string, string[]> = {};
+  for (const [command, { desc, category }] of Object.entries(commands)) {
+    byCategory[category] ??= [];
+    byCategory[category].push(`/${command} \\- ${escapeMarkdownV2(desc)}`);
+  }
+  const section = (category: string) => byCategory[category]?.join('\n') || '';
 
-export const START_WORDING = `*Welcome to Md Task Manager\\!* 📎
+  return `*Welcome to Md Task Manager\\!* 📎
 
 *Configuration*
 > Set up your timezone first:
-${configOps}
+${section('config')}
 
 *Calendar Operations*
 > These operations sync with Google Calendar if configured:
-${calendarOps}
+${section('calendar-operation')}
 
 *Task Operations*
-${taskOps}
+${section('task-operation')}
 
 *Information*
-${infoOps}
+${section('info')}
 
-*Getting Started:* Use /settimezone to configure your timezone before adding tasks\\.
+${gettingStarted}
 `;
+};
+
+export const START_WORDING = createStartWording({
+  commands: COMMANDS,
+  gettingStarted:
+    '*Getting Started:* Use /settimezone to configure your timezone before adding tasks\\.',
+});

@@ -91,6 +91,11 @@ export interface GitHubPushPayload {
   repository: GitHubRepository;
   pusher: GitHubPusher;
   compare: string;
+  /** Set when the push comes through a GitHub App. A bot with none leaves it out. */
+  installation?: {
+    id: number;
+    node_id: string;
+  };
 }
 
 // Task Diff Types for GitHub Sync Notifications

@@ -40,32 +40,37 @@ tags: []
 | :-------- | :--- | :--- | :--- | :------- | :------- | :--- | :---------- | :--- | :-------------- | :-- | :------------- |
 `;
 
-export enum Command {
-  SETTIMEZONE = 'settimezone',
-  MYTIMEZONE = 'mytimezone',
-  TODAY = 'today',
-  LIST = 'list',
-  ADD = 'add',
-  COMPLETE = 'complete',
-  EDIT = 'edit',
-  REMOVE = 'remove',
-  CLEARCOMPLETED = 'clearcompleted',
-  ABOUT = 'about',
-  SORT = 'sort',
-  SEARCH = 'search',
-  UNDO = 'undo',
-  WHATSNEW = 'whatsnew',
-}
-type CommandCategory =
+/**
+ * The commands that both bots have. A constant object and not an enum, so that
+ * a bot with commands of its own can spread it into its own list.
+ */
+export const Command = {
+  SETTIMEZONE: 'settimezone',
+  MYTIMEZONE: 'mytimezone',
+  TODAY: 'today',
+  LIST: 'list',
+  ADD: 'add',
+  COMPLETE: 'complete',
+  EDIT: 'edit',
+  REMOVE: 'remove',
+  CLEARCOMPLETED: 'clearcompleted',
+  ABOUT: 'about',
+  SORT: 'sort',
+  SEARCH: 'search',
+  UNDO: 'undo',
+  WHATSNEW: 'whatsnew',
+} as const;
+export type Command = (typeof Command)[keyof typeof Command];
+export type CommandCategory =
   | 'calendar-operation'
   | 'task-operation'
   | 'info'
   | 'config';
-interface CommandType {
+export interface CommandInfo {
   desc: string;
   category: CommandCategory;
 }
-export const COMMANDS: Record<Command, CommandType> = {
+export const COMMANDS: Record<Command, CommandInfo> = {
   [Command.SETTIMEZONE]: {
     desc: 'set your timezone',
     category: 'config',
