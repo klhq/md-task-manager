@@ -1,12 +1,18 @@
 import type { Context, Next } from 'hono';
 import { AppError } from '../core/error.js';
+import { verifyBearerToken } from '../utils/security.js';
 
-export const verifyCron = async (c: Context, next: Next) => {
-  const authHeader = c.req.header('authorization');
-  const cronSecret = process.env.CRON_SECRET;
+export interface VerifyCronOptions {
+  /** The secret of the cron job. Read on every request. Defaults to the env. */
+  secret?: () => string | undefined;
+}
 
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
-    throw new AppError('Unauthorized', 401);
-  }
-  await next();
-};
+/** Lets a request through only when it carries the cron secret as a bearer token. */
+export const createVerifyCron =
+  ({ secret = () => process.env.CRON_SECRET }: VerifyCronOptions = {}) =>
+  async (c: Context, next: Next) => {
+    if (!verifyBearerToken(c.req.header('authorization'), secret())) {
+      throw new AppError('Unauthorized', 401);
+    }
+    await next();
+  };

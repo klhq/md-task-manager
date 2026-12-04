@@ -1,5 +1,9 @@
+import { createAboutCommand } from './commands/about.js';
+import { createWhatsnewCommand } from './commands/whatsnew.js';
 import { ALLOWED_USERS } from './core/config.js';
 import type { GitHubPushPayload } from './core/types.js';
+import { LATEST_CHANGELOG, VERSION } from './generated/changelog.js';
+import { createVerifyCron } from './middlewares/verifyCron.js';
 import { createVerifyGithubWebhook } from './middlewares/verifyGithubWebhook.js';
 import type { GitHubWebhookEventHandler } from './routes/githubWebhook.js';
 import { createInMemoryCalendarOpsStore } from './services/calendarOpsStore.js';
@@ -37,3 +41,12 @@ export const githubWebhook: GitHubWebhookEventHandler<
   GitHubPushPayload,
   PushBot
 > = (payload, _event, bot) => pushProcessor(payload, bot);
+
+/** The check on /api/cron: the bearer token is CRON_SECRET. */
+export const verifyCron = createVerifyCron();
+
+/** /about and /whatsnew, with the version and the changelog of this package. */
+export const aboutCommand = createAboutCommand({ version: VERSION });
+export const whatsnewCommand = createWhatsnewCommand({
+  latestChangelog: LATEST_CHANGELOG,
+});

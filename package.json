@@ -69,6 +69,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "pretest": "bun src/scripts/generateChangelog.ts",
     "test": "bun test",
     "prebuild": "bun src/scripts/generateChangelog.ts",
     "build": "tsc --noEmit",

@@ -3,7 +3,6 @@ import { Bot, Composer } from 'grammy';
 import { registerCalendarAction } from './actions/calendar.js';
 import { registerSortAction } from './actions/sort.js';
 import { registerTaskPickerAction } from './actions/taskPicker.js';
-import { aboutCommand } from './commands/about.js';
 import { createAdd } from './commands/add.js';
 import { createClearCompletedCommand } from './commands/clearCompleted.js';
 import { createCompleteCommand } from './commands/complete.js';
@@ -15,8 +14,14 @@ import { createSortCommand } from './commands/sort.js';
 import { createTimezoneCommands } from './commands/timezone.js';
 import { createTodayCommand } from './commands/today.js';
 import { createUndoCommand } from './commands/undo.js';
-import { whatsnewCommand } from './commands/whatsnew.js';
-import { calendarOps, calendarProviders, tasks, undo } from './container.js';
+import {
+  aboutCommand,
+  calendarOps,
+  calendarProviders,
+  tasks,
+  undo,
+  whatsnewCommand,
+} from './container.js';
 import { Command, IS_PROD } from './core/config.js';
 import logger from './core/logger.js';
 import { allowlist } from './middlewares/allowlist.js';

@@ -5,12 +5,12 @@ import {
   dueUsers,
   githubWebhook,
   tasks,
+  verifyCron,
   verifyGithubWebhook,
 } from './container.js';
 import { IS_PROD } from './core/config.js';
 import { AppError } from './core/error.js';
 import logger from './core/logger.js';
-import { verifyCron } from './middlewares/verifyCron.js';
 import { createCronHandler } from './routes/cron.js';
 import { githubWebhookHandler } from './routes/githubWebhook.js';
 import { healthHandler } from './routes/health.js';

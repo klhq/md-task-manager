@@ -2,7 +2,11 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { latestChangelogSection } from '../core/changelog.js';
 
-const ROOT = resolve(import.meta.dirname, '../../');
+// The package to generate for: the one given as the first argument, resolved
+// from the directory the script is run in, or else the one the script is in.
+const ROOT = process.argv[2]
+  ? resolve(process.argv[2])
+  : resolve(import.meta.dirname, '../../');
 const CHANGELOG_PATH = resolve(ROOT, 'CHANGELOG.md');
 const OUTPUT_DIR = resolve(ROOT, 'src/generated');
 const OUTPUT_PATH = resolve(OUTPUT_DIR, 'changelog.ts');
