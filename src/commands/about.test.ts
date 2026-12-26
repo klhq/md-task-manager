@@ -10,14 +10,14 @@ const OSS_ABOUT_TEXT = `🤖 *Markdown Task Manager Bot*
 
 *Version:* ${ESCAPED_VERSION}
 
-A smart Telegram bot that manages your tasks in a Markdown file using AI\\. It parses natural language to extract task details, syncs with Google Calendar, and keeps everything organized\\.
+A smart Telegram bot that manages your tasks using AI\\. It parses natural language to extract task details, syncs with Google Calendar, and stores tasks in GitHub Markdown, Notion, or Google Sheets\\.
 
 *Repository:* [github\\.com/klhq/md\\-task\\-manager](${REPO_URL})
 
 *Features:*
 • AI\\-powered task parsing \\(Gemini, OpenAI, Anthropic\\)
-• Google Calendar sync
-• Markdown storage on GitHub
+• Google Calendar sync with overlap warnings
+• Flexible storage: GitHub Markdown, Notion, or Google Sheets
 • Timezone\\-aware scheduling
 • Natural language processing
 
